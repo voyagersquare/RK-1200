@@ -483,6 +483,134 @@ void testRetriggerCutsSameChannel()
     CHECK (rms (tail) < 1e-3); // channel 1 now plays the short silent sound
 }
 
+std::vector<float> renderWithInput (rk::Engine& e, const std::vector<float>& input)
+{
+    std::vector<float> l (input.size()), r (input.size());
+    for (size_t done = 0; done < input.size(); done += 256)
+    {
+        const int n = (int) std::min<size_t> (256, input.size() - done);
+        e.process (input.data() + done, l.data() + done, r.data() + done, n);
+    }
+    return l;
+}
+
+void testLtcRoundTrip()
+{
+    for (int fps : { 24, 25, 30 })
+    {
+        rk::LtcEncoder enc (48000.0, fps);
+        std::vector<float> audio;
+        rk::Timecode tc { 1, 2, 3, 4 };
+        for (int i = 0; i < 12; ++i)
+            enc.appendFrame (rk::Timecode::fromFrames (tc.toFrames (fps) + i, fps), audio);
+
+        rk::LtcDecoder dec;
+        dec.setSampleRate (48000.0);
+        int frames = 0;
+        for (auto x : audio)
+            frames += dec.process (x) ? 1 : 0;
+        const auto last = dec.lastTimecode();
+        std::printf ("  %d fps: %d frames decoded, last %02d:%02d:%02d:%02d\n", fps, frames, last.hours, last.minutes, last.seconds, last.frames);
+        CHECK (frames >= 10);
+        // The final frame's last bit only ends at the next transition, so 11 of 12 complete.
+        CHECK (last == rk::Timecode::fromFrames (tc.toFrames (fps) + 10, fps));
+    }
+}
+
+void testSamplerArmAndForce()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetThreshold, 0, -20.0f)); // 0.1
+    e.postFromUi (cmd (rk::Command::Type::ArmSampling, 0, 0.5f));
+
+    // 0.2 s of quiet, then a loud tone: recording must begin at the tone.
+    std::vector<float> in (48000, 0.0f);
+    for (size_t i = 0; i < in.size(); ++i)
+        in[i] = i < 9600 ? 0.01f : 0.8f * (float) std::sin ((double) i * 0.1);
+    renderWithInput (e, in);
+    CHECK (e.status().samplerState.load() == (int) rk::SamplerState::Done);
+
+    std::vector<float> got;
+    CHECK (e.takeCapture (got));
+    CHECK (got.size() == 24000);
+    float early = 0.0f;
+    for (size_t i = 0; i < 100; ++i)
+        early = std::max (early, std::abs (got[i]));
+    CHECK (early > 0.1f); // starts with the tone, not the quiet part
+    CHECK (e.status().samplerState.load() == (int) rk::SamplerState::Idle);
+    CHECK (e.status().inputLevel.load() > 0.5f);
+
+    e.postFromUi (cmd (rk::Command::Type::ForceSampling, 0, 0.1f));
+    renderWithInput (e, std::vector<float> (6000, 0.0f));
+    CHECK (e.takeCapture (got) && got.size() == 4800);
+}
+
+std::vector<float> clickTrack (double bpm, double seconds, double rate = 48000.0)
+{
+    std::vector<float> v ((size_t) (seconds * rate), 0.0f);
+    const double period = 60.0 / bpm * rate;
+    for (double t = 0.0; t < (double) v.size(); t += period)
+        for (int i = 0; i < 200 && (size_t) t + (size_t) i < v.size(); ++i)
+            v[(size_t) t + (size_t) i] = 0.9f * (float) std::exp (-i / 40.0);
+    return v;
+}
+
+void testClickSync()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetSync, (int) rk::SyncMode::Click, (float) rk::kPpqn));
+    e.postFromUi (cmd (rk::Command::Type::Play)); // waits for the first click
+    renderWithInput (e, std::vector<float> (4800, 0.0f));
+    CHECK (! e.status().playing.load());
+
+    auto track = clickTrack (100.0, 6.0);
+    renderWithInput (e, track);
+    std::printf ("  click tempo %.2f, tick %d\n", e.status().syncTempo.load(), e.status().tick.load());
+    CHECK (e.status().playing.load());
+    CHECK (std::abs (e.status().syncTempo.load() - 100.0f) < 1.0f);
+    // 6 s at 100 BPM = 10 beats; the 2-bar segment (8 beats) has wrapped once: about beat 2.
+    const int tick = e.status().tick.load();
+    CHECK (std::abs (tick - 2 * rk::kPpqn) < 24);
+
+    renderWithInput (e, std::vector<float> (48000 * 3, 0.0f)); // clicks stop → transport stops
+    CHECK (! e.status().playing.load());
+}
+
+void testSmpteChase()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetSync, (int) rk::SyncMode::Smpte, 25.0f));
+    rk::Timecode start { 1, 0, 0, 0 };
+    auto c = cmd (rk::Command::Type::SetSmpteStart, start.toFrames (25));
+    e.postFromUi (c);
+
+    // Timecode from 00:59:59:00 for 4 seconds: the sequencer starts at 01:00:00:00.
+    rk::LtcEncoder enc (48000.0, 25);
+    std::vector<float> audio;
+    const int from = start.toFrames (25) - 25;
+    for (int i = 0; i < 100; ++i)
+        enc.appendFrame (rk::Timecode::fromFrames (from + i, 25), audio);
+
+    std::vector<float> first (audio.begin(), audio.begin() + 48000 / 2);
+    renderWithInput (e, first);
+    CHECK (! e.status().playing.load());
+    CHECK (e.status().timecodeRunning.load());
+
+    std::vector<float> rest (audio.begin() + 48000 / 2, audio.end());
+    renderWithInput (e, rest);
+    // 3 s after the start point at 120 BPM = 6 beats = 576 ticks.
+    std::printf ("  smpte tick %d (expected about 576), tc %d\n", e.status().tick.load(), e.status().timecode.load());
+    CHECK (e.status().playing.load());
+    CHECK (std::abs (e.status().tick.load() - 576) < 30);
+
+    renderWithInput (e, std::vector<float> (48000, 0.0f)); // timecode stops → stop
+    CHECK (! e.status().playing.load());
+}
+
 void testPerformance()
 {
     // Eight voices sounding continuously (looping retriggers) for 10 s at 48 kHz.
@@ -534,6 +662,10 @@ int main()
         { "tracking filter", testTrackingFilter },
         { "midi clock sync", testMidiClockSync },
         { "retrigger cuts channel", testRetriggerCutsSameChannel },
+        { "ltc round trip", testLtcRoundTrip },
+        { "sampler arm and force", testSamplerArmAndForce },
+        { "click sync", testClickSync },
+        { "smpte chase", testSmpteChase },
         { "performance", testPerformance },
     };
 

@@ -7,6 +7,7 @@ src/core/      Plain C++17, no JUCE. Unit-tested by tests/CoreTests.cpp.
   Sample.*       12-bit sound storage; band-limited / point-sampling conversion from any rate
   Dsp.*          Ladder (SSM2044-style) filter, one-pole, FIR decimator
   Sequence.*     Segments (patterns), song steps, quantise and swing
+  Input.*        SMPTE/LTC decoder (and encoder for tests), click detector
   Engine.*       Voices, channel filters, mixer, oversampling, sequencer clock, song
                  state machine, note repeat, MIDI clock
   ProjectState.h Pads, channels and settings saved with a project
@@ -75,7 +76,6 @@ line up exactly.
 
 ## Roadmap
 
-* Phase 2: live sampling from an audio input (VU mode, level, threshold, arm, force) and Click / SMPTE sync
 * Individual channel outputs to multi-output audio interfaces
 * Rendering a song or segment to WAV
 * Calibrating the filters and the output stage against recordings of the hardware

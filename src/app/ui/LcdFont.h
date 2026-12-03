@@ -9,7 +9,7 @@ namespace rk
     Each glyph is five columns, left to right; bit 0 is the top row. Drawing the LCD from
     this table keeps it pixel-identical on every platform, independent of system fonts. */
 constexpr int kLcdFirstChar = 0x20;
-constexpr int kLcdLastChar = 0x7E;
+constexpr int kLcdLastChar = 0x7F;
 
 constexpr uint8_t kLcdFont[kLcdLastChar - kLcdFirstChar + 1][5] = {
     { 0x00, 0x00, 0x00, 0x00, 0x00 }, // ' '
@@ -107,6 +107,7 @@ constexpr uint8_t kLcdFont[kLcdLastChar - kLcdFirstChar + 1][5] = {
     { 0x00, 0x00, 0x7F, 0x00, 0x00 }, // |
     { 0x00, 0x41, 0x36, 0x08, 0x00 }, // }
     { 0x08, 0x04, 0x08, 0x10, 0x08 }, // ~
+    { 0x7F, 0x7F, 0x7F, 0x7F, 0x7F }, // 0x7F: full block (VU meter)
 };
 
 /** Column bits for a character; anything outside the table shows as a blank cell. */

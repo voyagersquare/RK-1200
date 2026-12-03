@@ -131,6 +131,8 @@ void Firmware::resyncEngine()
     postSimple (Command::Type::SelectSegment, 0.0f, segment);
     postSimple (Command::Type::SelectSong, 0.0f, song);
     postSimple (Command::Type::SetPlayMode, 0.0f, (int) (songMode ? PlayMode::Song : PlayMode::Segment));
+    postSimple (Command::Type::SetInputGain, state.inputGainDb);
+    postSimple (Command::Type::SetThreshold, state.thresholdDb);
 
     for (auto& r : retired)
         r.first = eng.uiCommandsPosted();
@@ -208,6 +210,9 @@ void Firmware::tick (uint32_t nowMs)
                 state.channels[(size_t) ch].volume = eng.sequences().mixes[(size_t) m].volume[(size_t) ch];
         }
     }
+
+    if (eng.status().samplerState.load() == (int) SamplerState::Done)
+        finishSampling();
 
     // The engine disarms recording when a song ends.
     const bool isPlaying = playing();
@@ -308,7 +313,16 @@ std::string Firmware::idleLine (int line) const
     }
 
     if (line == 0)
-        return leftRight (fmt ("Segment %02d", isPlaying ? st.segment.load() : segment), fmt ("%.1f", tempo));
+    {
+        std::string tempoText = fmt ("%.1f", tempo);
+        if (syncMode == SyncMode::MidiClock)
+            tempoText = st.externalTempo.load() > 0.0f ? fmt ("m%.1f", st.externalTempo.load()) : "MIDI";
+        else if (syncMode == SyncMode::Click)
+            tempoText = st.syncTempo.load() > 0.0f ? fmt ("c%.1f", st.syncTempo.load()) : "Click";
+        else if (syncMode == SyncMode::Smpte)
+            tempoText = "SMPTE";
+        return leftRight (fmt ("Segment %02d", isPlaying ? st.segment.load() : segment), tempoText);
+    }
 
     if (isPlaying)
         return leftRight (segmentPosition(), rec);
@@ -639,6 +653,12 @@ void Firmware::buttonDown (const std::string& id)
                 }
             }
             postSimple (Command::Type::Play);
+            if (syncMode == SyncMode::Click)
+                message ("Click Sync", "Waiting for click", 2000);
+            else if (syncMode == SyncMode::Smpte)
+                message ("SMPTE Sync", "Follows timecode", 1500);
+            else if (syncMode == SyncMode::MidiClock)
+                message ("MIDI Sync", "Waiting for Start", 1500);
         }
         return;
     }
@@ -1082,7 +1102,9 @@ void Firmware::setKnob (const std::string& id, float v)
     if (id == "gain")
     {
         state.inputGainDb = std::round (v * 24.0f - 12.0f);
-        message ("Sampling Gain", fmt ("%+d dB", (int) state.inputGainDb), 900);
+        postSimple (Command::Type::SetInputGain, state.inputGainDb);
+        if (prompt.kind == Prompt::Kind::None)
+            message ("Sampling Gain", fmt ("%+d dB", (int) state.inputGainDb), 900);
     }
     else if (id == "mixVolume")
     {
@@ -1763,17 +1785,184 @@ void Firmware::sampleImported (int pad, SamplePtr sample)
 
 void Firmware::openSync()
 {
-    open (choicePrompt (Menu::Sync, "Sync 1-4", { "1 Internal", "2 MIDI", "3 SMPTE", "4 Click" }, 0, [this] (int c) {
-        if (c <= 1)
-        {
-            postSimple (Command::Type::SetSync, 0.0f, (int) (c == 1 ? SyncMode::MidiClock : SyncMode::Internal));
-            message ("Sync", c == 1 ? "MIDI Clock" : "Internal");
-        }
-        else
-        {
-            message (c == 2 ? "SMPTE Sync" : "Click Sync", "Coming (phase 2)", 1800);
-        }
+    open (choicePrompt (Menu::Sync, "Sync 1-4", { "1 Internal", "2 MIDI", "3 SMPTE", "4 Click" }, (int) syncMode == 3 ? 3 : (int) syncMode,
+                        [this] (int c) {
+                            if (c <= 1)
+                            {
+                                syncMode = c == 1 ? SyncMode::MidiClock : SyncMode::Internal;
+                                postSimple (Command::Type::SetSync, 0.0f, (int) syncMode);
+                                message ("Sync", c == 1 ? "MIDI Clock" : "Internal");
+                            }
+                            else if (c == 2)
+                            {
+                                openSmpte();
+                            }
+                            else
+                            {
+                                const std::vector<int> ticks { kPpqn, kPpqn / 2, kPpqn / 4 };
+                                int current = 0;
+                                for (size_t i = 0; i < ticks.size(); ++i)
+                                    if (ticks[i] == state.clickTicks)
+                                        current = (int) i;
+                                open (choicePrompt (Menu::Sync, "Click Sync", { "1 Click = 1/4", "2 Click = 1/8", "3 Click = 1/16" }, current,
+                                                    [this, ticks] (int k) {
+                                                        state.clickTicks = ticks[(size_t) k];
+                                                        syncMode = SyncMode::Click;
+                                                        postSimple (Command::Type::SetSync, (float) state.clickTicks, (int) SyncMode::Click);
+                                                        postSimple (Command::Type::SetThreshold, state.thresholdDb);
+                                                        changed();
+                                                        message ("Click Sync", "Run, then clicks", 2000);
+                                                    }));
+                            }
+                        }));
+}
+
+void Firmware::openSmpte()
+{
+    const std::vector<int> rates { 24, 25, 30 };
+    int current = 1;
+    for (size_t i = 0; i < rates.size(); ++i)
+        if (rates[i] == state.smpteFps)
+            current = (int) i;
+
+    open (choicePrompt (Menu::Sync, "SMPTE Frame Rate", { "1 24 fps", "2 25 fps", "3 30 fps" }, current, [this, rates] (int c) {
+        state.smpteFps = rates[(size_t) c];
+        auto p = numberPrompt (Menu::Sync, "SMPTE Start", "", 8, 0, 23595929, [this] (int v) {
+            const Timecode tc { v / 1000000, (v / 10000) % 100, (v / 100) % 100, v % 100 };
+            if (tc.minutes > 59 || tc.seconds > 59 || tc.frames >= state.smpteFps)
+            {
+                message ("SMPTE Start", "Invalid time");
+                return;
+            }
+            state.smpteStart = tc.toFrames (state.smpteFps);
+            syncMode = SyncMode::Smpte;
+            postSimple (Command::Type::SetSync, (float) state.smpteFps, (int) SyncMode::Smpte);
+            postSimple (Command::Type::SetSmpteStart, 0.0f, state.smpteStart);
+            changed();
+            openSmpteMonitor();
+        });
+        p.line2 = [this] {
+            const auto tc = Timecode::fromFrames (state.smpteStart, state.smpteFps);
+            return fmt ("%02d:%02d:%02d:%02d", tc.hours, tc.minutes, tc.seconds, tc.frames);
+        };
+        open (std::move (p));
     }));
+}
+
+void Firmware::openSmpteMonitor()
+{
+    Prompt p;
+    p.kind = Prompt::Kind::Screen;
+    p.menu = Menu::Sync;
+    p.line1 = [this] { return fmt ("SMPTE %d fps", state.smpteFps); };
+    p.line2 = [this] {
+        const auto& st = eng.status();
+        if (! st.timecodeRunning.load())
+            return std::string ("No timecode");
+        const auto tc = Timecode::fromFrames (st.timecode.load(), state.smpteFps);
+        return fmt ("In %02d:%02d:%02d:%02d", tc.hours, tc.minutes, tc.seconds, tc.frames);
+    };
+    p.onEnter = [this] { close(); message ("Sync", "SMPTE"); };
+    open (std::move (p));
+}
+
+// ---------------------------------------------------------------------------
+// Live sampling
+// ---------------------------------------------------------------------------
+
+float Firmware::inputDb() const
+{
+    const float level = eng.status().inputLevel.load();
+    return level > 1.0e-6f ? 20.0f * std::log10 (level) : -99.0f;
+}
+
+std::string Firmware::vuBar (bool withThreshold) const
+{
+    // 16 cells, 3 dB each: -48 dB … 0 dB.
+    const float db = inputDb();
+    const int lit = std::clamp ((int) std::floor ((db + 48.0f) / 3.0f), 0, kLcdColumns);
+    std::string bar (kLcdColumns, ' ');
+    for (int i = 0; i < lit; ++i)
+        bar[(size_t) i] = (char) 0x7F;
+    if (withThreshold)
+    {
+        const int t = std::clamp ((int) std::floor ((state.thresholdDb + 48.0f) / 3.0f), 0, kLcdColumns - 1);
+        bar[(size_t) t] = '|';
+    }
+    return bar;
+}
+
+void Firmware::openMeter (const std::string& title, bool thresholdEdit)
+{
+    Prompt p;
+    p.kind = Prompt::Kind::Screen;
+    p.menu = Menu::Sample;
+    p.line1 = [this, title, thresholdEdit] {
+        if (thresholdEdit)
+            return fmt ("Threshold %+.0fdB", state.thresholdDb);
+        const float db = inputDb();
+        return leftRight (title, db < -60.0f ? std::string ("---") : fmt ("%+.0fdB", db));
+    };
+    p.line2 = [this, thresholdEdit] { return vuBar (thresholdEdit); };
+    if (thresholdEdit)
+    {
+        p.onArrow = [this] (int dir) {
+            state.thresholdDb = std::clamp (state.thresholdDb + dir, -48.0f, 0.0f);
+            postSimple (Command::Type::SetThreshold, state.thresholdDb);
+            changed();
+        };
+    }
+    p.onEnter = [this] { close(); };
+    open (std::move (p));
+}
+
+void Firmware::startSampling (bool force)
+{
+    postSimple (force ? Command::Type::ForceSampling : Command::Type::ArmSampling, state.sampleSeconds);
+
+    Prompt p;
+    p.kind = Prompt::Kind::Screen;
+    p.menu = Menu::Sample;
+    p.line1 = [this] {
+        const auto& st = eng.status();
+        const int s = st.samplerState.load();
+        if (s == (int) SamplerState::Armed)
+            return fmt ("Armed -> %s", padLabel (sampleTarget).c_str());
+        const int target = std::max (1, st.samplerTarget.load());
+        return fmt ("Sampling %s %d%%", padLabel (sampleTarget).c_str(), st.samplerFrames.load() * 100 / target);
+    };
+    p.line2 = [this] { return vuBar (true); };
+    p.onEnter = [this] { // cancel
+        postSimple (Command::Type::CancelSampling);
+        close();
+        message ("Sampling", "Cancelled");
+    };
+    open (std::move (p));
+}
+
+void Firmware::finishSampling()
+{
+    std::vector<float> audio;
+    if (! eng.takeCapture (audio))
+        return;
+
+    if (prompt.menu == Menu::Sample)
+        close();
+
+    SamplingOptions o;
+    o.inputFilter = state.inputFilter;
+    o.inputGainDb = 0.0f; // the Gain knob was already applied before the converter
+    o.normalise = false;
+    o.maxSeconds = state.sampleSeconds;
+    auto sample = sampleFromAudio (audio.data(), audio.size(), eng.sampleRate(), o, "SAMPLE " + padLabel (sampleTarget));
+
+    const int pad = sampleTarget;
+    replaceSample (pad, std::move (sample));
+    auto& prm = state.pads[(size_t) pad].params;
+    prm.start = prm.end = prm.loopStart = 0;
+    pushPad (pad);
+    selectPad (pad);
+    message ("Sampled " + padLabel (pad), fmt ("%.2fs  Mem %.1fs", padSeconds (pad), state.totalSampleSeconds()), 2200);
 }
 
 void Firmware::openSample()
@@ -1791,13 +1980,28 @@ void Firmware::runSample (int fn)
         case 2:
             open (padPrompt (Menu::Sample, "Assign Voice", "Hit pad", [this] (int pad) {
                 sampleTarget = pad;
-                openSample();
                 message ("Sample To", padName (pad));
             }));
             break;
 
+        case 1:
+            openMeter ("VU", false);
+            break;
+
         case 3:
-            message ("Level", fmt ("Gain knob %+d dB", (int) state.inputGainDb), 1800);
+            openMeter (fmt ("Gain %+d", (int) state.inputGainDb), false);
+            break;
+
+        case 4:
+            openMeter ("Threshold", true);
+            break;
+
+        case 7:
+            startSampling (false);
+            break;
+
+        case 9:
+            startSampling (true);
             break;
 
         case 5:
@@ -1851,7 +2055,6 @@ void Firmware::runSample (int fn)
             break;
 
         default:
-            message (kSampleNames[(size_t) fn - 1].substr (2), "Input: phase 2", 1800);
             break;
     }
 }

@@ -3,6 +3,7 @@
 
 #include "Constants.h"
 #include "Dsp.h"
+#include "Input.h"
 #include "Lockfree.h"
 #include "Sample.h"
 #include "Sequence.h"
@@ -36,7 +37,10 @@ struct ChannelParams
 };
 
 enum class PlayMode : uint8_t { Segment, Song };
-enum class SyncMode : uint8_t { Internal, MidiClock };
+enum class SyncMode : uint8_t { Internal, MidiClock, Smpte, Click };
+
+/** Live sampler state (EngineStatus::samplerState). */
+enum class SamplerState : int { Idle, Armed, Recording, Done };
 
 /** Use the pad's own tuning (Command::tune). */
 constexpr float kUsePadTune = -1000.0f;
@@ -58,7 +62,13 @@ struct Command
         SelectSong,     ///< index = song
         SetPlayMode,    ///< index = PlayMode
         SetMetronome,   ///< value != 0 enables the click; index = ticks per click (0 = keep)
-        SetSync,        ///< index = SyncMode
+        SetSync,        ///< index = SyncMode; value = ticks per click (Click) or frames/s (SMPTE)
+        SetSmpteStart,  ///< index = start position in SMPTE frames
+        SetInputGain,   ///< value = dB (the Gain knob, before the converter)
+        SetThreshold,   ///< value = dB (sampling threshold, also used for click sync)
+        ArmSampling,    ///< value = seconds; recording starts when the input passes the threshold
+        ForceSampling,  ///< value = seconds; recording starts now
+        CancelSampling,
         SetMasterVolume,
         SetMetronomeVolume,
         AllSoundOff,
@@ -100,6 +110,16 @@ struct EngineStatus
     std::array<std::atomic<uint32_t>, kNumPads> padHits {};
     std::array<std::atomic<float>, kNumChannels> channelLevel {};
     std::atomic<uint64_t> uiCommandsProcessed { 0 };
+
+    // Input
+    std::atomic<float> inputLevel { 0.0f };     ///< peak, after the Gain knob (linear)
+    std::atomic<int> samplerState { 0 };        ///< SamplerState
+    std::atomic<int> samplerFrames { 0 };       ///< recorded so far
+    std::atomic<int> samplerTarget { 0 };
+    std::atomic<int> timecode { -1 };           ///< last SMPTE position in frames, -1 = none
+    std::atomic<bool> timecodeRunning { false };
+    std::atomic<float> syncTempo { 0.0f };      ///< tempo derived from clicks
+    std::atomic<int> syncMode { 0 };
 };
 
 /** The complete sound + sequencer engine. All public "post" functions are producer-side
@@ -110,7 +130,15 @@ public:
     Engine();
 
     void prepare (double hostSampleRate);
-    void process (float* left, float* right, int numFrames) noexcept;
+    void process (float* left, float* right, int numFrames) noexcept { process (nullptr, left, right, numFrames); }
+    /** `input` is the mono input signal (or nullptr). */
+    void process (const float* input, float* left, float* right, int numFrames) noexcept;
+
+    double sampleRate() const noexcept { return hostRate; }
+
+    /** Message thread, once status().samplerState is Done: copies the recording (at
+        sampleRate()) and returns the sampler to Idle. */
+    bool takeCapture (std::vector<float>& out);
 
     /** Called from the message thread. */
     bool postFromUi (const Command& c) noexcept;
@@ -169,6 +197,7 @@ private:
     void addTrigger (double frame, int pad, int velocity, float tune = kUsePadTune, bool fixedLevel = false) noexcept;
     void renderFrame (float& outL, float& outR) noexcept;
     int repeatGrid() noexcept;
+    double analyseInput (const float* input, int numFrames) noexcept;
 
     std::unique_ptr<SequenceStore> store;
     EngineStatus state;
@@ -217,6 +246,25 @@ private:
     // MIDI clock
     int pendingClockTicks = 0;
     double smoothedClockInterval = 0.0;
+
+    // Input: sampler
+    std::vector<float> capture;
+    int capturePos = 0, captureTarget = 0;
+    float inputGain = 1.0f, threshold = 0.05f, levelHold = 0.0f;
+
+    // Input: sync
+    int64_t sampleCounter = 0;
+    ClickDetector clicks;
+    int clickTicks = kPpqn;
+    int64_t lastClick = -1;
+    double clickInterval = 0.0, clickTempo = 0.0;
+    bool startOnClick = false;
+    LtcDecoder ltc;
+    int smpteFps = 25, smpteStart = 0;
+    int64_t lastTimecodeSample = -1;
+    int lastTimecodeFrames = -1;
+    double smpteSeconds = 0.0;   ///< sequencer time run since the SMPTE start point
+    double smpteRate = 1.0;      ///< speed correction while chasing timecode
 
     std::array<Trigger, 1024> triggers {};
     int numTriggers = 0;

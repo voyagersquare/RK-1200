@@ -144,7 +144,7 @@ private:
 
     void showAudioSettings()
     {
-        auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 0, 2, 2,
+        auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 2, 2, 2,
                                                                  true, false, true, false);
         selector->setItemHeight (RkLookAndFeel::kItemHeight);
         selector->setSize (900, 760);

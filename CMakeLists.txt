@@ -21,6 +21,7 @@ add_library(rk1200_core STATIC
     src/core/Sample.h       src/core/Sample.cpp
     src/core/Dsp.h          src/core/Dsp.cpp
     src/core/Sequence.h     src/core/Sequence.cpp
+    src/core/Input.h        src/core/Input.cpp
     src/core/Engine.h       src/core/Engine.cpp
     src/core/ProjectState.h
     src/core/Firmware.h     src/core/Firmware.cpp)

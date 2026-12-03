@@ -46,7 +46,7 @@ private:
 
     juce::AudioDeviceManager devices;
     Engine core;
-    juce::HeapBlock<float> scratchL, scratchR;
+    juce::HeapBlock<float> scratchL, scratchR, scratchIn;
     int scratchSize = 0;
     double lastClockTime = 0.0; // MIDI thread only
 

@@ -14,7 +14,8 @@ AudioHost::~AudioHost()
 
 void AudioHost::start (const juce::XmlElement* savedDeviceState)
 {
-    const auto error = devices.initialise (0, 2, savedDeviceState, true);
+    // Up to two inputs (mixed to mono for sampling and sync) and a stereo output.
+    const auto error = devices.initialise (2, 2, savedDeviceState, true);
     if (error.isNotEmpty())
         juce::Logger::writeToLog ("Audio device error: " + error);
 
@@ -31,6 +32,7 @@ void AudioHost::audioDeviceAboutToStart (juce::AudioIODevice* device)
     const int block = juce::jmax (device->getCurrentBufferSizeSamples(), 4096);
     scratchL.allocate ((size_t) block, true);
     scratchR.allocate ((size_t) block, true);
+    scratchIn.allocate ((size_t) block, true);
     scratchSize = block;
     core.prepare (device->getCurrentSampleRate());
 
@@ -42,16 +44,34 @@ void AudioHost::audioDeviceAboutToStart (juce::AudioIODevice* device)
 
 void AudioHost::audioDeviceStopped() {}
 
-void AudioHost::audioDeviceIOCallbackWithContext (const float* const*, int, float* const* outputChannelData,
-                                                  int numOutputChannels, int numSamples,
+void AudioHost::audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels,
+                                                  float* const* outputChannelData, int numOutputChannels, int numSamples,
                                                   const juce::AudioIODeviceCallbackContext&)
 {
     juce::ScopedNoDenormals noDenormals;
 
+    int activeInputs = 0;
+    for (int ch = 0; ch < numInputChannels; ++ch)
+        activeInputs += inputChannelData[ch] != nullptr ? 1 : 0;
+
     for (int done = 0; done < numSamples;)
     {
         const int n = juce::jmin (numSamples - done, scratchSize);
-        core.process (scratchL.get(), scratchR.get(), n);
+
+        const float* input = nullptr;
+        if (activeInputs > 0)
+        {
+            auto* in = scratchIn.get();
+            std::fill (in, in + n, 0.0f);
+            const float scale = 1.0f / (float) activeInputs;
+            for (int ch = 0; ch < numInputChannels; ++ch)
+                if (const auto* src = inputChannelData[ch])
+                    for (int i = 0; i < n; ++i)
+                        in[i] += src[done + i] * scale;
+            input = in;
+        }
+
+        core.process (input, scratchL.get(), scratchR.get(), n);
 
         for (int ch = 0; ch < numOutputChannels; ++ch)
             if (auto* out = outputChannelData[ch])

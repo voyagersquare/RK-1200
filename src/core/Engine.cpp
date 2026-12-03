@@ -60,6 +60,23 @@ void Engine::prepare (double hostSampleRate)
 
     decimatorL.setup (kOversampling, 128);
     decimatorR.setup (kOversampling, 128);
+
+    // Room for the longest sound at the host rate, allocated here and never on the audio thread.
+    capture.assign ((size_t) std::ceil (hostRate * (kMaxSampleSeconds + 0.1)), 0.0f);
+    capturePos = 0;
+    state.samplerState.store ((int) SamplerState::Idle);
+    clicks.setSampleRate (hostRate);
+    clicks.setThreshold (threshold);
+    ltc.setSampleRate (hostRate);
+}
+
+bool Engine::takeCapture (std::vector<float>& out)
+{
+    if (state.samplerState.load (std::memory_order_acquire) != (int) SamplerState::Done)
+        return false;
+    out.assign (capture.begin(), capture.begin() + std::min<size_t> ((size_t) capturePos, capture.size()));
+    state.samplerState.store ((int) SamplerState::Idle, std::memory_order_release);
+    return true;
 }
 
 bool Engine::postFromUi (const Command& c) noexcept
@@ -123,10 +140,13 @@ void Engine::handle (const Command& c) noexcept
         case T::Play:
             if (syncMode == SyncMode::Internal)
                 startTransport();
+            else if (syncMode == SyncMode::Click)
+                startOnClick = true; // the first click starts the sequencer
             break;
 
         case T::Stop:
-            if (syncMode == SyncMode::Internal)
+            startOnClick = false;
+            if (syncMode != SyncMode::MidiClock)
                 stopTransport();
             break;
 
@@ -167,9 +187,52 @@ void Engine::handle (const Command& c) noexcept
             break;
 
         case T::SetSync:
-            syncMode = c.index == (int) SyncMode::MidiClock ? SyncMode::MidiClock : SyncMode::Internal;
+            syncMode = (SyncMode) std::clamp (c.index, 0, (int) SyncMode::Click);
             pendingClockTicks = 0;
             smoothedClockInterval = 0.0;
+            startOnClick = false;
+            lastClick = -1;
+            clickInterval = clickTempo = 0.0;
+            clicks.reset();
+            ltc.reset();
+            lastTimecodeSample = -1;
+            if (syncMode == SyncMode::Click && c.value > 0.0f)
+                clickTicks = std::clamp ((int) c.value, 1, kPpqn * 4);
+            if (syncMode == SyncMode::Smpte && c.value > 0.0f)
+                smpteFps = std::clamp ((int) c.value, 24, 30);
+            state.syncMode.store ((int) syncMode);
+            if (playing)
+                stopTransport();
+            break;
+
+        case T::SetSmpteStart:
+            smpteStart = std::max (0, c.index);
+            break;
+
+        case T::SetInputGain:
+            inputGain = std::pow (10.0f, std::clamp (c.value, -24.0f, 24.0f) / 20.0f);
+            break;
+
+        case T::SetThreshold:
+            threshold = std::pow (10.0f, std::clamp (c.value, -60.0f, 0.0f) / 20.0f);
+            clicks.setThreshold (threshold);
+            break;
+
+        case T::ArmSampling:
+        case T::ForceSampling:
+            if (state.samplerState.load() != (int) SamplerState::Done && ! capture.empty())
+            {
+                captureTarget = std::clamp ((int) (c.value * hostRate), 1, (int) capture.size());
+                capturePos = 0;
+                state.samplerTarget.store (captureTarget);
+                state.samplerFrames.store (0);
+                state.samplerState.store ((int) (c.type == T::ArmSampling ? SamplerState::Armed : SamplerState::Recording));
+            }
+            break;
+
+        case T::CancelSampling:
+            if (state.samplerState.load() != (int) SamplerState::Done)
+                state.samplerState.store ((int) SamplerState::Idle);
             break;
 
         case T::AllSoundOff:
@@ -673,7 +736,107 @@ void Engine::renderFrame (float& outL, float& outR) noexcept
     }
 }
 
-void Engine::process (float* left, float* right, int numFrames) noexcept
+double Engine::analyseInput (const float* input, int numFrames) noexcept
+{
+    // Returns extra sequencer ticks to apply over this block (sync phase correction).
+    double extraTicks = 0.0;
+    float peak = 0.0f;
+    const double tpf = (clickTempo > 0.0 ? clickTempo : tempo) / 60.0 * kPpqn / hostRate;
+    double rate = 1.0;
+
+    for (int f = 0; f < numFrames; ++f)
+    {
+        const float x = input != nullptr ? input[f] * inputGain : 0.0f;
+        peak = std::max (peak, std::abs (x));
+        const int64_t now = sampleCounter + f;
+
+        // Sampler
+        const int ss = state.samplerState.load (std::memory_order_relaxed);
+        if (ss == (int) SamplerState::Armed && std::abs (x) >= threshold)
+            state.samplerState.store ((int) SamplerState::Recording, std::memory_order_relaxed);
+        if (state.samplerState.load (std::memory_order_relaxed) == (int) SamplerState::Recording)
+        {
+            capture[(size_t) capturePos++] = x;
+            if (capturePos >= captureTarget)
+                state.samplerState.store ((int) SamplerState::Done, std::memory_order_release);
+        }
+
+        if (input == nullptr)
+            continue;
+
+        // Click sync: each click is clickTicks long.
+        if (syncMode == SyncMode::Click && clicks.process (x))
+        {
+            if (lastClick >= 0)
+            {
+                const double interval = (double) (now - lastClick);
+                if (interval > hostRate * 0.08 && interval < hostRate * 3.0)
+                {
+                    clickInterval = clickInterval <= 0.0 ? interval : clickInterval * 0.7 + interval * 0.3;
+                    clickTempo = std::clamp (60.0 * hostRate / clickInterval * clickTicks / kPpqn, kMinTempo, kMaxTempo);
+                }
+            }
+            lastClick = now;
+
+            if (! playing && startOnClick)
+            {
+                startTransport();
+                startOnClick = false;
+            }
+            else if (playing)
+            {
+                const double at = tickPos + tpf * f;
+                const double nearest = std::round (at / clickTicks) * clickTicks;
+                extraTicks += std::clamp (nearest - at, -clickTicks * 0.5, clickTicks * 0.5);
+            }
+        }
+
+        // SMPTE: decode timecode and chase it.
+        if (syncMode == SyncMode::Smpte && ltc.process (x))
+        {
+            const int frames = ltc.lastTimecode().toFrames (smpteFps);
+            const bool jumped = lastTimecodeFrames >= 0 && std::abs (frames - lastTimecodeFrames) > smpteFps;
+            lastTimecodeFrames = frames;
+            lastTimecodeSample = now;
+            state.timecode.store (frames, std::memory_order_relaxed);
+            const double seconds = (double) (frames - smpteStart) / smpteFps + (numFrames - f) / hostRate;
+
+            if (playing && (jumped || seconds < smpteSeconds - 1.0))
+                stopTransport(); // tape relocated: wait for the start point again
+
+            if (! playing && seconds >= 0.0 && seconds < 2.0)
+            {
+                startTransport();
+                smpteSeconds = seconds;
+                if (playMode == PlayMode::Segment)
+                    tickPos = std::fmod (seconds * tempo / 60.0 * kPpqn, (double) activeSegment().lengthTicks());
+            }
+            else if (playing)
+            {
+                rate = 1.0 + std::clamp ((seconds - smpteSeconds) * 0.5, -0.1, 0.1);
+            }
+        }
+    }
+
+    levelHold = std::max (peak, levelHold * 0.8f);
+    state.inputLevel.store (levelHold, std::memory_order_relaxed);
+    state.samplerFrames.store (capturePos, std::memory_order_relaxed);
+
+    // Lost sync: stop.
+    if (syncMode == SyncMode::Click && playing && lastClick >= 0 && clickInterval > 0.0
+        && (double) (sampleCounter + numFrames - lastClick) > clickInterval * 4.0)
+        stopTransport();
+
+    const bool tcRunning = lastTimecodeSample >= 0 && (double) (sampleCounter + numFrames - lastTimecodeSample) < hostRate * 0.3;
+    state.timecodeRunning.store (tcRunning, std::memory_order_relaxed);
+    if (syncMode == SyncMode::Smpte && playing && ! tcRunning)
+        stopTransport();
+
+    smpteRate = rate;
+    return extraTicks;
+}
+
+void Engine::process (const float* input, float* left, float* right, int numFrames) noexcept
 {
     Command c;
     while (uiQueue.pop (c))
@@ -686,9 +849,15 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
     while (midiQueue.pop (c))
         handle (c);
 
+    const double extraTicks = analyseInput (input, numFrames);
+
     double ticksPerFrame = 0.0;
     if (syncMode == SyncMode::Internal)
         ticksPerFrame = tempo / 60.0 * kPpqn / hostRate;
+    else if (syncMode == SyncMode::Click)
+        ticksPerFrame = numFrames > 0 ? std::max (0.0, ((clickTempo > 0.0 ? clickTempo : tempo) / 60.0 * kPpqn / hostRate * numFrames + extraTicks) / numFrames) : 0.0;
+    else if (syncMode == SyncMode::Smpte)
+        ticksPerFrame = tempo / 60.0 * kPpqn / hostRate * smpteRate;
     else if (numFrames > 0)
     {
         ticksPerFrame = (double) pendingClockTicks / numFrames;
@@ -698,6 +867,9 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
     }
 
     schedule (ticksPerFrame, numFrames);
+    if (playing && syncMode == SyncMode::Smpte)
+        smpteSeconds += numFrames / hostRate * smpteRate;
+    sampleCounter += numFrames;
 
     int next = 0;
     for (int f = 0; f < numFrames; ++f)
@@ -729,6 +901,7 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
     state.tick.store ((int) tickPos, std::memory_order_relaxed);
     state.songStep.store (songStep, std::memory_order_relaxed);
     state.tempo.store ((float) tempo, std::memory_order_relaxed);
+    state.syncTempo.store ((float) clickTempo, std::memory_order_relaxed);
 
     for (int ch = 0; ch < kNumChannels; ++ch)
     {

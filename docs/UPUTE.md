@@ -140,21 +140,42 @@ Izbornik **File** također sprema i otvara cijeli projekt.
 |---|---|
 | 1 | Internal |
 | 2 | MIDI Clock (Start, Stop, Continue i takt s vanjskog uređaja) |
-| 3 | SMPTE: dolazi u 2. fazi |
-| 4 | Click: dolazi u 2. fazi |
+| 3 | SMPTE (vidi dolje) |
+| 4 | Click (vidi dolje) |
+
+**SMPTE:**
+- Biraš 24, 25 ili 30 fps, zatim upisuješ početno vrijeme kao 8 znamenki `hhmmssff` (npr. `01000000` za 01:00:00:00) i potvrđuješ s **Enter**.
+- LCD tada prikazuje vremenski kod koji dolazi na ulaz zvučne kartice. **Enter** zatvara prikaz.
+- Sekvencer kreće kad vremenski kod prijeđe početno vrijeme i prati ga.
+- Kad vremenski kod stane ili se vrati unatrag, sekvencer staje i čeka ponovni prolaz kroz početno vrijeme.
+
+**Click:**
+- Biraš koliko traje jedan click: 1/4, 1/8 ili 1/16.
+- Pritisni **Run/Stop**: prvi click na ulazu pokreće sekvencer, a tempo i faza prate clickove.
+- Osjetljivost određuje prag iz Sample 4.
+- Kad clickovi prestanu, sekvencer staje.
 
 ## Sample
 
-Zvuk ide u pad naveden na LCD-u („Sample -> A1”).
+Sve što dolazi na ulaz zvučne kartice (1 ili 2 kanala, zbrojeno u mono) uzorkuje se kroz
+12-bitni pretvarač na 26,04 kHz, kao na originalu. Zvuk ide u pad naveden na LCD-u
+(„Sample -> A1”). Ulaz odabireš u izborniku **File → Audio / MIDI Settings…**. Na Windowsu
+mora biti dopušten pristup mikrofonu: *Postavke → Privatnost → Mikrofon → Dopusti
+aplikacijama za stolna računala*.
 
 | Broj | Funkcija |
 |---|---|
-| 2 | Assign Voice: udari pad u koji ide zvuk |
-| 3 | Level: razinu određuje potenciometar **Gain** (±12 dB) |
+| 1 | VU Mode: razina ulaza na LCD-u (traka od −48 do 0 dB) |
+| 2 | Assign Voice: udari pad u koji ide sljedeći uzorak |
+| 3 | Level: isti mjerač; razinu namještaš potenciometrom **Gain** (±12 dB) |
+| 4 | Threshold Set: ◀ ▶ pomiču prag (oznaka `|` na traci) |
 | 5 | Sample Length: najveća duljina u desetinkama sekunde (1–25) |
 | 6 | Re-Sample: trajno „upisuje” trenutno ugađanje pada u zvuk |
-| 8 | Load File: učitava WAV, AIFF, FLAC ili Ogg datoteku kroz 12-bitni, 26,04 kHz pretvarač |
+| 7 | Arm Sampling: čeka da signal prijeđe prag, zatim snima; LCD pokazuje napredak; **Enter** prekida |
+| 8 | Load File: učitava WAV, AIFF, FLAC ili Ogg datoteku kroz isti pretvarač |
+| 9 | Force Sampling: snima odmah, bez čekanja na prag |
 
-Uzorkovanje s ulaza zvučne kartice (1 VU Mode, 4 Threshold, 7 Arm, 9 Force) dolazi u 2. fazi.
+Kad snimanje završi, zvuk je odmah na padu. Ulazni filter (Special 23 → 7) određuje snima li
+se čisto ili s aliasingom.
 
 WAV datoteku možeš i povući mišem na pad. Desni klik na pad nudi učitavanje, izvoz i brisanje.

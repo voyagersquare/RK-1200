@@ -183,6 +183,13 @@ private:
     void openSync();
     void openSample();
     void runSample (int fn);
+    void openMeter (const std::string& title, bool thresholdEdit);
+    void startSampling (bool force);
+    void finishSampling();
+    void openSmpte();
+    void openSmpteMonitor();
+    std::string vuBar (bool withThreshold) const;
+    float inputDb() const;
     void openTempo();
     void openMidiParams();
     void openTruncate (int pad);
@@ -246,6 +253,7 @@ private:
     int seenMixChanges = 0;
     int sampleTarget = 0;            ///< Sample 2: Assign Voice
     int midiCh = 0, midiBase = 36;
+    SyncMode syncMode = SyncMode::Internal;
 
     std::array<double, 4> taps {};
     int numTaps = 0;

@@ -2,6 +2,7 @@
 // Front-panel tests: press buttons like a user would and check the LCD, LEDs and data.
 #include "core/Firmware.h"
 
+#include <cmath>
 #include <cstdio>
 #include <functional>
 #include <string>
@@ -74,6 +75,18 @@ struct Rig
         fw.padDown (i, 127);
         fw.padUp (i);
         settle();
+    }
+
+    void feed (const std::vector<float>& input)
+    {
+        std::vector<float> l (256), r (256);
+        for (size_t done = 0; done < input.size(); done += 256)
+        {
+            const int n = (int) std::min<size_t> (256, input.size() - done);
+            engine.process (input.data() + done, l.data(), r.data(), n);
+        }
+        clock += 50;
+        fw.tick (clock);
     }
 
     std::string lcd (int line) const { return fw.lcdLine (line); }
@@ -466,6 +479,92 @@ void testRecordLedAndTransport()
     CHECK (! r.engine.status().playing.load());
 }
 
+void testLiveSampling()
+{
+    Rig r;
+    r.press ("sample");
+    r.press ("key2"); // Assign Voice
+    r.pad (5);        // → A6
+
+    r.press ("sample");
+    r.press ("key1"); // VU mode
+    std::vector<float> tone (9600);
+    for (size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.5f * (float) std::sin ((double) i * 0.2);
+    r.feed (tone);
+    std::printf ("  vu %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (0), "VU"));
+    CHECK (r.lcd (1)[0] == (char) 0x7F && r.lcd (1)[12] == (char) 0x7F); // about -6 dB
+    r.press ("enter");
+
+    r.press ("sample");
+    r.press ("key4"); // Threshold
+    r.press ("left");
+    r.press ("left");
+    CHECK (r.fw.project().thresholdDb == -32.0f);
+    r.press ("enter");
+
+    r.press ("sample");
+    r.press ("key5"); // Sample Length 0.5 s
+    r.keys ("5");
+    r.press ("enter");
+
+    r.press ("sample");
+    r.press ("key7"); // Arm
+    r.feed (std::vector<float> (4800, 0.0f));
+    std::printf ("  armed %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (0), "Armed -> A6"));
+    std::vector<float> loud (48000);
+    for (size_t i = 0; i < loud.size(); ++i)
+        loud[i] = 0.7f * (float) std::sin ((double) i * 0.05);
+    r.feed (loud);
+    std::printf ("  sampled %s\n", r.screen().c_str());
+    const auto& s = r.fw.project().pads[5].sample;
+    CHECK (s != nullptr);
+    if (s != nullptr)
+        CHECK (std::abs ((double) s->size() - 0.5 * rk::kNativeSampleRate) < 3.0);
+    CHECK (r.fw.selectedPad() == 5);
+
+    r.press ("sample");
+    r.press ("key9"); // Force, then cancel with Enter
+    r.press ("enter");
+    CHECK (r.engine.status().samplerState.load() == (int) rk::SamplerState::Idle);
+}
+
+void testSyncMenus()
+{
+    Rig r;
+    r.press ("sync");
+    r.press ("key3");   // SMPTE
+    r.press ("key2");   // 25 fps
+    std::printf ("  smpte start %s\n", r.screen().c_str());
+    r.keys ("01000000");
+    r.press ("enter");
+    std::printf ("  monitor %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (1), "No timecode"));
+    CHECK (r.fw.ledOn ("syncLed"));
+
+    rk::LtcEncoder enc (48000.0, 25);
+    std::vector<float> ltc;
+    for (int i = 0; i < 20; ++i)
+        enc.appendFrame (rk::Timecode::fromFrames (90000 - 50 + i, 25), ltc);
+    r.feed (ltc);
+    std::printf ("  monitor %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (1), "In 00:59:58:"));
+    r.press ("enter");
+    CHECK (r.lcd (0).find ("SMPTE") != std::string::npos);
+
+    r.press ("sync");
+    r.press ("key4");   // Click
+    r.press ("key2");   // click = 1/8
+    CHECK (r.engine.status().syncMode.load() == (int) rk::SyncMode::Click);
+    CHECK (r.fw.project().clickTicks == rk::kPpqn / 2);
+
+    r.press ("sync");
+    r.press ("key1");
+    CHECK (r.engine.status().syncMode.load() == (int) rk::SyncMode::Internal);
+}
+
 } // namespace
 
 int main()
@@ -484,6 +583,8 @@ int main()
         { "multi pitch", testMultiPitch },
         { "disk", testDiskRequests },
         { "record led and transport", testRecordLedAndTransport },
+        { "live sampling", testLiveSampling },
+        { "sync menus", testSyncMenus },
     };
 
     for (const auto& [name, fn] : tests)

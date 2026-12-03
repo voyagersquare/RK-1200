@@ -20,8 +20,11 @@ instrument and models the parts that give it its sound:
   time signature, segment length, metronome, tap tempo, note repeat, erase while playing, and step
   programming. Songs contain segment steps plus repeat, sub-song, trigger, tempo-change,
   mix-change and end steps.
-- **MIDI:** notes trigger pads (velocity applies to dynamic pads), and the sequencer can follow MIDI
-  clock / start / stop / continue.
+- **Sampling from the audio input:** VU meter on the LCD, the Gain knob, a threshold, arm and force
+  sampling, and sample length, all through the same 12-bit / 26.04 kHz conversion.
+- **Sync:** internal, MIDI clock (start / stop / continue), SMPTE (LTC timecode on the audio input,
+  24/25/30 fps, with a start point), and a click track on the audio input.
+- **MIDI:** notes trigger pads; velocity applies to dynamic pads.
 
 The front panel is a photographic 3D render made in Blender (see [`assets/blender`](assets/blender)).
 Its look follows the original hardware, but it carries its own branding.

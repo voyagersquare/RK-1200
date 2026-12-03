@@ -52,6 +52,10 @@ juce::Result save (const juce::File& file, const ProjectState& state, const Sequ
     root.setAttribute ("inputFilter", state.inputFilter);
     root.setAttribute ("inputGainDb", state.inputGainDb);
     root.setAttribute ("sampleSeconds", state.sampleSeconds);
+    root.setAttribute ("thresholdDb", state.thresholdDb);
+    root.setAttribute ("smpteFps", state.smpteFps);
+    root.setAttribute ("smpteStart", state.smpteStart);
+    root.setAttribute ("clickTicks", state.clickTicks);
 
     if ((parts & Sounds) != 0)
     {
@@ -180,6 +184,10 @@ juce::Result load (const juce::File& file, LoadedFile& out)
     st.inputFilter = root->getBoolAttribute ("inputFilter", true);
     st.inputGainDb = (float) juce::jlimit (-12.0, 12.0, root->getDoubleAttribute ("inputGainDb", 0.0));
     st.sampleSeconds = (float) juce::jlimit (0.1, kMaxSampleSeconds, root->getDoubleAttribute ("sampleSeconds", kMaxSampleSeconds));
+    st.thresholdDb = (float) juce::jlimit (-60.0, 0.0, root->getDoubleAttribute ("thresholdDb", -30.0));
+    st.smpteFps = juce::jlimit (24, 30, root->getIntAttribute ("smpteFps", 25));
+    st.smpteStart = juce::jmax (0, root->getIntAttribute ("smpteStart", 90000));
+    st.clickTicks = juce::jlimit (1, kPpqn * 4, root->getIntAttribute ("clickTicks", kPpqn));
 
     if (auto* pads = root->getChildByName ("Pads"))
     {
