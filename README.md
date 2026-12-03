@@ -49,7 +49,7 @@ Projects are saved as `.rk12` files, with all sounds embedded.
 
 ## Building
 
-Requirements: CMake ≥ 3.22 and a C++17 compiler (Visual Studio 2022 on Windows). CMake downloads JUCE
+Requirements: CMake ≥ 3.22 and a C++17 compiler (Visual Studio 2022 or newer on Windows). CMake downloads JUCE
 8.0.17 automatically.
 
 ```bash
