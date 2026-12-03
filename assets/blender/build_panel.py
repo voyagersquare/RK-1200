@@ -183,12 +183,248 @@ MAT = {
     "capBody":   material("CapBody", "#141516", roughness=0.45, specular=0.5),
     "capTop":    material("CapTop", "#f4f3ef", roughness=0.35, specular=0.5),
     "bezel":     material("Bezel", "#0d0e0f", roughness=0.25, specular=0.6, coat=0.6),
-    "lcd":       material("LCD", "#46bff7", roughness=0.25, specular=0.5,
-                          emission="#46bff7", strength=1.6),
+    "lcd":       material("LCD", "#050607", roughness=0.18, specular=0.6, coat=0.4),
     "ledOff":    material("LedOff", "#5a1010", roughness=0.15, specular=0.8),
     "ledOn":     material("LedOn", "#ff3b2a", roughness=0.15, specular=0.8,
                           emission="#ff2a1a", strength=12.0),
 }
+
+
+# ----------------------------------------------------------------------------------------
+# Weathering: procedural patina, grime, scratches, chipped paint and worn pads.
+# The amount comes from layout.json ("wear": 0 = factory new, 1 = well used).
+# ----------------------------------------------------------------------------------------
+
+WEAR = float(L.get("wear", 0.0))
+
+
+class Wear:
+    """Small helper for building weathering node networks inside one material."""
+
+    def __init__(self, mat):
+        self.nt = mat.node_tree
+        self.n = self.nt.nodes
+        self.l = self.nt.links
+        self.bsdf = self.n["Principled BSDF"]
+        coord = self.n.new("ShaderNodeTexCoord")
+        self.obj = coord.outputs["Object"]
+        self.gen = coord.outputs["Generated"]
+        info = self.n.new("ShaderNodeObjectInfo")
+        self.rand = self.math("MULTIPLY", info.outputs["Random"], 100.0)  # per-object variation
+
+    def math(self, op, a, b=0.0, clamp=False):
+        m = self.n.new("ShaderNodeMath")
+        m.operation = op
+        m.use_clamp = clamp
+        for i, v in enumerate((a, b)):
+            if hasattr(v, "is_output"):
+                self.l.new(v, m.inputs[i])
+            else:
+                m.inputs[i].default_value = v
+        return m.outputs[0]
+
+    def noise(self, scale, detail=6.0, rough=0.55, stretch=(1.0, 1.0, 1.0), rot=0.0, distortion=0.0, coords=None):
+        mp = self.n.new("ShaderNodeMapping")
+        self.l.new(coords if coords is not None else self.obj, mp.inputs["Vector"])
+        mp.inputs["Scale"].default_value = stretch
+        mp.inputs["Rotation"].default_value = (0.0, 0.0, math.radians(rot))
+        tx = self.n.new("ShaderNodeTexNoise")
+        tx.noise_dimensions = "4D"
+        self.l.new(mp.outputs["Vector"], tx.inputs["Vector"])
+        self.l.new(self.rand, tx.inputs["W"])
+        tx.inputs["Scale"].default_value = scale
+        tx.inputs["Detail"].default_value = detail
+        tx.inputs["Roughness"].default_value = rough
+        tx.inputs["Distortion"].default_value = distortion
+        return tx.outputs["Fac"]
+
+    def ramp(self, fac, lo, hi):
+        """Smooth step of `fac` from lo to hi → 0…1."""
+        r = self.n.new("ShaderNodeMapRange")
+        r.interpolation_type = "SMOOTHSTEP"
+        self.l.new(fac, r.inputs["Value"])
+        r.inputs["From Min"].default_value = lo
+        r.inputs["From Max"].default_value = hi
+        return r.outputs["Result"]
+
+    def edges(self, radius):
+        """1 on convex/concave edges, 0 on flat faces (bevel-normal trick)."""
+        bevel = self.n.new("ShaderNodeBevel")
+        bevel.inputs["Radius"].default_value = radius
+        bevel.samples = 8
+        geo = self.n.new("ShaderNodeNewGeometry")
+        dot = self.n.new("ShaderNodeVectorMath")
+        dot.operation = "DOT_PRODUCT"
+        self.l.new(bevel.outputs["Normal"], dot.inputs[0])
+        self.l.new(geo.outputs["Normal"], dot.inputs[1])
+        return self.ramp (self.math ("SUBTRACT", 1.0, dot.outputs["Value"]), 0.002, 0.04)
+
+    def cavity(self, distance):
+        """1 in corners and gaps where dirt collects, 0 in the open."""
+        ao = self.n.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 8
+        ao.only_local = False
+        ao.inputs["Distance"].default_value = distance
+        return self.math("SUBTRACT", 1.0, ao.outputs["AO"], clamp=True)
+
+    def scratches(self, density, scale=0.06):
+        """Thin random scratches in several directions (0…1)."""
+        total = None
+        for rot, sc in ((17.0, scale), (-48.0, scale * 1.4), (73.0, scale * 0.8)):
+            n = self.noise(sc, detail=2.0, rough=0.5, stretch=(1.0, 40.0, 1.0), rot=rot)
+            line = self.ramp(self.math("ABSOLUTE", self.math("SUBTRACT", n, 0.5)), 0.012, 0.0)
+            keep = self.ramp(self.noise(sc * 0.35, detail=1.0), 0.62 - density * 0.12, 0.72 - density * 0.12)
+            s = self.math("MULTIPLY", line, keep)
+            total = s if total is None else self.math("MAXIMUM", total, s)
+        return total
+
+    def base_color(self):
+        """Current base colour as a socket (a link if there is one)."""
+        inp = self.bsdf.inputs["Base Color"]
+        if inp.is_linked:
+            return inp.links[0].from_socket
+        rgb = self.n.new("ShaderNodeRGB")
+        rgb.outputs[0].default_value = inp.default_value
+        return rgb.outputs[0]
+
+    def mix(self, a, b, fac, blend="MIX"):
+        m = self.n.new("ShaderNodeMixRGB")
+        m.blend_type = blend
+        for sock, v in ((m.inputs["Fac"], fac), (m.inputs["Color1"], a), (m.inputs["Color2"], b)):
+            if hasattr(v, "is_output"):
+                self.l.new(v, sock)
+            elif isinstance(v, str):
+                sock.default_value = srgb(v)
+            else:
+                sock.default_value = v
+        return m.outputs["Color"]
+
+    def set_color(self, sock):
+        self.l.new(sock, self.bsdf.inputs["Base Color"])
+
+    def set_roughness(self, base, delta_fac, delta):
+        """roughness = base + delta * fac."""
+        self.l.new(self.math("ADD", base, self.math("MULTIPLY", delta_fac, delta)), self.bsdf.inputs["Roughness"])
+
+
+def wear_surface(mat, *, grime_hex, grime, chip_hex, chips, chip_metal=0.0, scratch, scratch_hex,
+                 rough, rough_var=0.15, yellow_hex=None, yellow=0.0, peel_hex=None, peel=0.0,
+                 cavity=2.0, edge_radius=0.5, dust=0.0):
+    """General weathering for painted metal and moulded plastic."""
+    w = Wear(mat)
+    a = WEAR
+    col = w.base_color()
+
+    # Patina: uneven ageing / yellowing over the whole surface.
+    blotch = w.noise(0.035, detail=5.0)
+    if yellow_hex:
+        col = w.mix(col, yellow_hex, w.math("MULTIPLY", w.ramp(blotch, 0.3, 0.75), yellow * a))
+
+    # Dirt in corners and around controls, plus a fine dust layer.
+    dirt = w.math("ADD", w.math("MULTIPLY", w.cavity(cavity), 0.9), w.math("MULTIPLY", w.ramp(w.noise(0.12, 8.0), 0.45, 0.8), 0.35))
+    col = w.mix(col, grime_hex, w.math("MULTIPLY", w.math("MINIMUM", dirt, 1.0), grime * a))
+    if dust > 0.0:
+        specks = w.ramp(w.noise(2.5, detail=2.0), 0.68, 0.74)
+        col = w.mix(col, "#a5a39c", w.math("MULTIPLY", specks, dust * a))
+
+    # Peeled paint / stickers: irregular patches showing what is underneath.
+    if peel > 0.0 and peel_hex:
+        patch = w.ramp(w.noise(0.04, detail=7.0, distortion=0.5), 0.70 - peel * 0.08 * a, 0.705 - peel * 0.08 * a)
+        col = w.mix(col, peel_hex, patch)
+
+    # Chipped edges.
+    chip = w.math("MULTIPLY", w.edges(edge_radius), w.ramp(w.noise(0.25, detail=6.0), 0.55 - chips * 0.15 * a, 0.6 - chips * 0.15 * a))
+    chip = w.math("MULTIPLY", chip, min(1.0, chips * a * 1.5))
+    col = w.mix(col, chip_hex, chip)
+    if chip_metal > 0.0:
+        w.l.new(w.math("MULTIPLY", chip, chip_metal), w.bsdf.inputs["Metallic"])
+
+    # Scratches: lighter thin lines.
+    sc = w.math("MULTIPLY", w.scratches(scratch * a), min(1.0, scratch * a))
+    col = w.mix(col, scratch_hex, sc)
+
+    w.set_color(col)
+    w.set_roughness(rough, w.math("SUBTRACT", w.math("MULTIPLY", w.noise(0.08, 4.0), 2.0 * rough_var), rough_var), 1.0)
+    return w
+
+
+def wear_cap(mat, *, yellow_hex, yellow, grime_hex, grime, polish, rough, scratch_hex, scratch):
+    """Buttons and caps: yellowed, dirty edges, a polished worn top."""
+    w = Wear(mat)
+    a = WEAR
+    col = w.base_color()
+    col = w.mix(col, yellow_hex, w.math("MULTIPLY", w.ramp(w.noise(0.4, 3.0), 0.25, 0.75), yellow * a))
+    edge = w.math("MAXIMUM", w.edges(0.6), w.cavity(1.2))
+    col = w.mix(col, grime_hex, w.math("MULTIPLY", edge, grime * a))
+    # Worn, polished middle where fingers press.
+    gx = w.math("SUBTRACT", w.math("MULTIPLY", w.gen, 1.0), 0.0)
+    sep = w.n.new("ShaderNodeSeparateXYZ")
+    w.l.new(w.gen, sep.inputs[0])
+    dx = w.math("SUBTRACT", sep.outputs["X"], 0.5)
+    dy = w.math("SUBTRACT", sep.outputs["Y"], 0.5)
+    dist = w.math("SQRT", w.math("ADD", w.math("MULTIPLY", dx, dx), w.math("MULTIPLY", dy, dy)))
+    centre = w.math("MULTIPLY", w.ramp(dist, 0.42, 0.12), w.ramp(w.noise(1.2, 4.0), 0.3, 0.7))
+    sc = w.math("MULTIPLY", w.scratches(scratch * a, 0.5), min(1.0, scratch * a))
+    col = w.mix(col, scratch_hex, sc)
+    w.set_color(col)
+    w.set_roughness(rough, centre, -polish * a)
+    del gx
+    return w, centre
+
+
+def wear_pad(mat):
+    """Rubber pads: polished, slightly lighter centre from years of drumming, dust at the rim."""
+    w, centre = wear_cap(mat, yellow_hex="#26272a", yellow=0.5, grime_hex="#6e6c66", grime=0.55,
+                         polish=0.32, rough=0.6, scratch_hex="#3c3d40", scratch=0.6)
+    col = w.bsdf.inputs["Base Color"].links[0].from_socket
+    col = w.mix(col, "#3a3b3e", w.math("MULTIPLY", centre, 0.85 * WEAR))      # shiny, greyer centre
+    specks = w.ramp(w.noise(6.0, detail=2.0), 0.7, 0.75)
+    col = w.mix(col, "#8a8780", w.math("MULTIPLY", specks, 0.5 * WEAR))      # dust and skin flecks
+    w.set_color(col)
+
+
+def wear_print(mat, under_hex, amount):
+    """Screen printing rubbed away in patches."""
+    w = Wear(mat)
+    gone = w.ramp(w.noise(0.09, detail=8.0, distortion=0.3), 0.66 - 0.1 * amount * WEAR, 0.70 - 0.1 * amount * WEAR)
+    w.set_color(w.mix(w.base_color(), under_hex, w.math("MULTIPLY", gone, 0.55)))  # rubbed, still legible
+
+
+def darker(mat, factor):
+    """Multiply a material's final base colour (used for pushed-in caps)."""
+    w = Wear(mat)
+    w.set_color(w.mix(w.base_color(), (factor, factor, factor, 1.0), 1.0, blend="MULTIPLY"))
+
+
+if WEAR > 0.0:
+    wear_surface(MAT["case"], grime_hex="#24272a", grime=0.6, chip_hex="#6d7174", chips=0.7, scratch=0.8,
+                 scratch_hex="#5d6164", rough=0.62, yellow_hex="#3a3832", yellow=0.25, cavity=3.0, edge_radius=1.2,
+                 dust=0.4)
+    wear_surface(MAT["plate"], grime_hex="#2e3133", grime=0.6, chip_hex="#a8abad", chips=0.8, chip_metal=0.9,
+                 scratch=0.9, scratch_hex="#7c8083", rough=0.7, yellow_hex="#4d4b45", yellow=0.25, cavity=2.5,
+                 edge_radius=0.5, dust=0.35)
+    wear_surface(MAT["strip"], grime_hex="#9f9a8d", grime=0.55, chip_hex="#8f8f8a", chips=0.5, scratch=0.7,
+                 scratch_hex="#e4e4e0", rough=0.55, yellow_hex="#cbbf9c", yellow=0.7, peel_hex="#3c3f42",
+                 peel=1.0, cavity=2.0, dust=0.4)
+    wear_print(MAT["print"], "#4a4e51", 0.5)
+    wear_print(MAT["printDark"], "#c4c2b8", 0.4)
+    wear_print(MAT["blue"], "#4a4e51", 0.8)
+    wear_cap(MAT["cream"], yellow_hex="#e2cf9f", yellow=0.75, grime_hex="#7d7461", grime=0.6, polish=0.2,
+             rough=0.45, scratch_hex="#cdbf9c", scratch=0.5)
+    wear_cap(MAT["red"], yellow_hex="#b9474f", yellow=0.6, grime_hex="#5a2a2c", grime=0.55, polish=0.2,
+             rough=0.42, scratch_hex="#e07a82", scratch=0.4)
+    wear_pad(MAT["pad"])
+    wear_surface(MAT["padRim"], grime_hex="#55544f", grime=0.6, chip_hex="#4a4c4f", chips=0.4, scratch=0.5,
+                 scratch_hex="#46484b", rough=0.5, cavity=1.5, dust=0.5)
+    wear_cap(MAT["capTop"], yellow_hex="#e5d6ae", yellow=0.7, grime_hex="#6f6858", grime=0.5, polish=0.2,
+             rough=0.35, scratch_hex="#bdb29a", scratch=0.6)
+    wear_surface(MAT["capBody"], grime_hex="#3a3936", grime=0.4, chip_hex="#3a3c3e", chips=0.5, scratch=0.6,
+                 scratch_hex="#3c3e40", rough=0.45, cavity=1.0)
+    wear_surface(MAT["knob"], grime_hex="#3b3a36", grime=0.45, chip_hex="#45474a", chips=0.6, scratch=0.7,
+                 scratch_hex="#3e4043", rough=0.32, cavity=1.5, edge_radius=0.6)
+    wear_print(MAT["pointer"], "#1a1b1c", 0.9)
+    wear_surface(MAT["bezel"], grime_hex="#2a2b2c", grime=0.4, chip_hex="#2c2e30", chips=0.3, scratch=0.8,
+                 scratch_hex="#2f3133", rough=0.25, cavity=1.0)
 
 # ----------------------------------------------------------------------------------------
 # Geometry helpers
@@ -366,7 +602,7 @@ for ln in L["lines"]:
     flat_rect("Rule", ln["x1"], ln["y"] - 1.6, ln["x2"], ln["y"] + 1.6, PLATE_Z + 0.01, MAT["blue"])
 
 # Labels. Small print is scaled up slightly so it stays legible at screen sizes.
-SMALL = 1.22
+SMALL = 1.0  # sizes in layout.json are final
 for t in L["text"]:
     if t.get("size", 9) < 18:
         t["size"] = t["size"] * SMALL
@@ -375,7 +611,7 @@ for t in L["text"]:
             text(line, t["x"], t["y"] + i * t["step"], t["size"], MAT["print"], align=t.get("align", "left"))
     else:
         text(t["t"], t["x"], t["y"], t["size"], MAT["print"], align=t.get("align", "center"),
-             bold=t["size"] >= 18, condense=0.8 if t["size"] >= 18 else 0.86)
+             bold=t["size"] >= 25, condense=0.8 if t["size"] >= 25 else 0.86)
 
 for tri in L["triangles"]:
     s = D(tri["size"]) / 2
@@ -563,9 +799,7 @@ if "pressed" in PASSES:
         if base_mat.name not in sunk:
             m = base_mat.copy()
             m.name = base_mat.name + "Sunk"
-            bsdf = m.node_tree.nodes["Principled BSDF"]
-            col = bsdf.inputs["Base Color"].default_value
-            bsdf.inputs["Base Color"].default_value = (col[0] * 0.62, col[1] * 0.62, col[2] * 0.62, 1.0)
+            darker (m, 0.62)
             sunk[base_mat.name] = (base_mat, m)
         obj.data.materials[0] = sunk[base_mat.name][1]
     render(os.path.join(args.out, "panel_pressed.jpg"))

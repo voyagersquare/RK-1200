@@ -1,12 +1,14 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #include "PanelComponent.h"
 
+#include "LcdFont.h"
+
 namespace rk
 {
 namespace
 {
 const juce::Colour kBackdrop (0xff1c1e20);
-const juce::Colour kLcdInk (0xff0a2440);
+const juce::Colour kLcdInk (0xfff2f4f5); // white dots on the black display
 
 bool isAudioFile (const juce::String& path)
 {
@@ -91,7 +93,7 @@ juce::Rectangle<float> PanelComponent::toScreen (juce::Rectangle<float> design) 
              design.getWidth() * s, design.getHeight() * s };
 }
 
-PanelComponent::Hit PanelComponent::hitTest (juce::Point<float> p) const
+PanelComponent::Hit PanelComponent::hitTestDesign (juce::Point<float> p) const
 {
     for (const auto& k : layout.knobs)
         if (p.getDistanceFrom (k.centre) <= k.size * 0.6f)
@@ -231,27 +233,34 @@ void PanelComponent::drawLcd (juce::Graphics& g) const
     const float cellW = screen.getWidth() / (float) cols;
     const float cellH = screen.getHeight() / 2.0f;
 
-    juce::Font font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), cellH * 0.86f, juce::Font::bold));
-    font.setHorizontalScale (juce::jmin (1.0f, cellW / (font.getHeight() * 0.62f)));
-    g.setFont (font);
+    // A character LCD: each cell is a 5 × 8 grid of dots (7 rows of glyph plus a cursor row),
+    // with one dot of spacing between cells. Glyphs come from a built-in 5×7 font, so the
+    // display looks the same on every system.
+    const float pitch = juce::jmin (cellW / 6.0f, cellH / 9.0f);
+    const float dot = pitch * 0.82f;
+    const juce::Colour lit = kLcdInk.withAlpha (0.95f), unlit = kLcdInk.withAlpha (0.045f);
 
     for (int line = 0; line < 2; ++line)
     {
         const auto text = ctl.lcdLine (line);
         for (int c = 0; c < cols; ++c)
         {
-            const auto cell = juce::Rectangle<float> (screen.getX() + c * cellW, screen.getY() + line * cellH, cellW, cellH)
-                                  .reduced (cellW * 0.06f, cellH * 0.06f);
-            // Faint unlit dot-matrix cell, like a real character LCD.
-            g.setColour (kLcdInk.withAlpha (0.07f));
-            g.fillRect (cell);
+            const float x0 = screen.getX() + c * cellW + (cellW - pitch * 5.0f) * 0.5f;
+            const float y0 = screen.getY() + line * cellH + (cellH - pitch * 8.0f) * 0.5f;
+            const auto ch = (int) text[c];
+            uint8_t glyph[5];
+            lcdColumns (ch, glyph);
+            // Lower-case letters with descenders drop into the eighth row, as on a real LCD.
+            const int drop = (ch == 'g' || ch == 'j' || ch == 'p' || ch == 'q' || ch == 'y') ? 1 : 0;
 
-            const auto ch = text[c];
-            if (ch != ' ' && ch != 0)
-            {
-                g.setColour (kLcdInk.withAlpha (0.88f));
-                g.drawText (juce::String::charToString (ch), cell, juce::Justification::centred, false);
-            }
+            for (int col = 0; col < 5; ++col)
+                for (int row = 0; row < 8; ++row)
+                {
+                    const int src = row - drop;
+                    const bool on = src >= 0 && src < 7 && ((glyph[col] >> src) & 1) != 0;
+                    g.setColour (on ? lit : unlit);
+                    g.fillRect (x0 + col * pitch, y0 + row * pitch, dot, dot);
+                }
         }
     }
 }
@@ -306,7 +315,7 @@ void PanelComponent::mouseDown (const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
     const auto p = toDesign (e.position);
-    const auto hit = hitTest (p);
+    const auto hit = hitTestDesign (p);
 
     switch (hit.kind)
     {
@@ -372,7 +381,7 @@ void PanelComponent::mouseUp (const juce::MouseEvent&)
 
 void PanelComponent::mouseMove (const juce::MouseEvent& e)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     setMouseCursor (hit.kind == Hit::Kind::None ? juce::MouseCursor::NormalCursor
                     : hit.kind == Hit::Kind::Fader ? juce::MouseCursor::UpDownResizeCursor
                     : juce::MouseCursor::PointingHandCursor);
@@ -380,14 +389,14 @@ void PanelComponent::mouseMove (const juce::MouseEvent& e)
 
 void PanelComponent::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     if (hit.kind == Hit::Kind::Knob)
         ctl.setKnob (hit.id, hit.id == "mixVolume" ? 0.8f : 0.5f);
 }
 
 void PanelComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     const float delta = w.deltaY * (w.isReversed ? -1.0f : 1.0f) * 0.1f;
     if (hit.kind == Hit::Kind::Fader)
         ctl.setFader (hit.index, ctl.faderValue (hit.index) + delta);
@@ -468,7 +477,7 @@ bool PanelComponent::isInterestedInFileDrag (const juce::StringArray& files)
 
 void PanelComponent::fileDragMove (const juce::StringArray&, int x, int y)
 {
-    const auto hit = hitTest (toDesign ({ (float) x, (float) y }));
+    const auto hit = hitTestDesign (toDesign ({ (float) x, (float) y }));
     const int pad = hit.kind == Hit::Kind::Button ? padIndexFromId (hit.id) : -1;
     if (pad != dropPad)
     {
@@ -494,7 +503,7 @@ void PanelComponent::filesDropped (const juce::StringArray& files, int x, int y)
             return;
         }
 
-    const auto hit = hitTest (toDesign ({ (float) x, (float) y }));
+    const auto hit = hitTestDesign (toDesign ({ (float) x, (float) y }));
     const int padInBank = hit.kind == Hit::Kind::Button ? padIndexFromId (hit.id) : -1;
     int pad = padInBank >= 0 ? ctl.currentBank() * kPadsPerBank + padInBank : ctl.selectedPad();
 

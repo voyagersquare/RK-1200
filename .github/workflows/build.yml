@@ -22,6 +22,25 @@ jobs:
       - name: Test core
         run: ctest --test-dir build -C Release --output-on-failure
 
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(RK1200 VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup --no-progress -y
+          }
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\build\src\app\RK1200_artefacts\Release" "/DRepoDir=$PWD" packaging\windows\RK-1200.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-ChildItem packaging\windows\Output
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: RK-1200-Setup
+          path: packaging/windows/Output/RK-1200-Setup-*.exe
+          if-no-files-found: error
+
       - name: Upload RK-1200.exe
         uses: actions/upload-artifact@v4
         with:

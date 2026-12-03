@@ -1,7 +1,10 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
+#include "AppFolders.h"
+#include "AudioExport.h"
 #include "AudioHost.h"
 #include "Controller.h"
 #include "ui/PanelComponent.h"
+#include "ui/RkLookAndFeel.h"
 #include "ui/StepEditor.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -18,7 +21,7 @@ public:
         setUsingNativeTitleBar (true);
         auto* panel = new PanelComponent (ctl);
         setContentOwned (panel, false);
-        setMenuBar (this);
+        setMenuBar (this, RkLookAndFeel::kMenuBarHeight);
         setResizable (true, true);
         setResizeLimits (640, 520, 4000, 3200);
 
@@ -54,7 +57,7 @@ public:
     enum Item
     {
         newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
-        audioSettings, quit, stepEditor, shortcuts, about
+        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio
     };
 
     juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
@@ -73,7 +76,13 @@ public:
             m.addItem (exportSound, "Export Selected Pad as WAV...");
             m.addItem (clearPad, "Clear Selected Pad");
             m.addSeparator();
+            m.addItem (exportAudio, "Export Song / Segment as Audio (WAV, MP3...)...");
+            m.addSeparator();
             m.addItem (audioSettings, "Audio / MIDI Settings...");
+            juce::PopupMenu source;
+            source.addItem (sourceInput, "Audio Input (sound card)", true, ctl.samplingSource() == 0);
+            source.addItem (sourceComputer, "Computer Audio (what the PC is playing)", true, ctl.samplingSource() == 1);
+            m.addSubMenu ("Sampling Source", source);
             m.addSeparator();
             m.addItem (quit, "Quit");
         }
@@ -100,7 +109,10 @@ public:
             case loadSound:     ctl.chooseSoundForPad (ctl.selectedPad()); break;
             case exportSound:   ctl.exportPadSound (ctl.selectedPad()); break;
             case clearPad:      ctl.clearPad (ctl.selectedPad()); break;
+            case exportAudio:   showAudioExport (ctl); break;
             case audioSettings: showAudioSettings(); break;
+            case sourceInput:    ctl.setSamplingSource (0); break;
+            case sourceComputer: ctl.setSamplingSource (1); break;
             case quit:          closeButtonPressed(); break;
             case stepEditor:    showStepEditor(); break;
             case shortcuts:     showShortcuts(); break;
@@ -143,9 +155,10 @@ private:
 
     void showAudioSettings()
     {
-        auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 0, 2, 2,
+        auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 2, 2, 2,
                                                                  true, false, true, false);
-        selector->setSize (560, 480);
+        selector->setItemHeight (RkLookAndFeel::kItemHeight);
+        selector->setSize (900, 760);
 
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (selector);
@@ -178,7 +191,12 @@ private:
             "RK-1200 " + juce::String (JUCE_APPLICATION_VERSION_STRING) + "\n"
             "A behavioural emulation of a classic 12-bit, 26.04 kHz sampling drum machine.\n\n"
             "Not affiliated with or endorsed by the maker of the original hardware.\n"
-            "Licensed under the GNU AGPL v3. Built with JUCE.");
+            "Licensed under the GNU AGPL v3. Built with JUCE."
+           #if RK1200_HAS_ASIO
+            "\n\nASIO is a trademark and software of Steinberg Media Technologies GmbH,\n"
+            "used here under the GNU GPL v3."
+           #endif
+            );
     }
 
     Controller& ctl;
@@ -191,10 +209,20 @@ class Application : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "RK-1200"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    bool moreThanOneInstanceAllowed() override { return true; } // allows --render while the app is open
 
     void initialise (const juce::String& commandLine) override
     {
+        // Headless export: RK-1200 --render project.rk12 out.mp3 --song 0
+        if (const int code = renderFromCommandLine (juce::StringArray::fromTokens (commandLine, true)); code >= 0)
+        {
+            setApplicationReturnValue (code);
+            quit();
+            return;
+        }
+
+        juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
         juce::PropertiesFile::Options o;
         o.applicationName = "RK-1200";
         o.folderName = "RK-1200";
@@ -202,16 +230,22 @@ public:
         o.osxLibrarySubFolder = "Application Support";
         props.setStorageParameters (o);
 
+        AppFolders::ensureExist(); // Documents/RK-1200 with Projects, Sounds, Sequences, Exports, Samples
+        AppFolders::attachSettings (props.getUserSettings());
+
         host = std::make_unique<AudioHost>();
         std::unique_ptr<juce::XmlElement> deviceState;
         if (auto* settings = props.getUserSettings())
         {
             deviceState = settings->getXmlValue ("audioDevice");
             host->midiBaseNote = settings->getIntValue ("midiBaseNote", 36);
+            host->midiChannel = settings->getIntValue ("midiChannel", 0);
         }
         host->start (deviceState.get());
 
         controller = std::make_unique<Controller> (*host);
+        if (auto* settings = props.getUserSettings(); settings != nullptr && settings->getIntValue ("samplingSource", 0) == 1)
+            controller->setSamplingSource (1);
         window = std::make_unique<MainWindow> (*controller, props);
 
         const auto arg = commandLine.unquoted().trim();
@@ -221,13 +255,20 @@ public:
 
     void shutdown() override
     {
+        if (host == nullptr) // command-line render: nothing was started
+            return;
+
         if (auto* settings = props.getUserSettings())
         {
             if (auto state = host->deviceManager().createStateXml())
                 settings->setValue ("audioDevice", state.get());
             settings->setValue ("midiBaseNote", host->midiBaseNote.load());
+            settings->setValue ("midiChannel", host->midiChannel.load());
+            settings->setValue ("samplingSource", controller->samplingSource());
         }
         window.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        AppFolders::attachSettings (nullptr);
         controller.reset();
         host.reset();
         props.closeFiles();
@@ -249,6 +290,7 @@ public:
     }
 
 private:
+    RkLookAndFeel lookAndFeel; // must outlive every component
     juce::ApplicationProperties props;
     std::unique_ptr<AudioHost> host;
     std::unique_ptr<Controller> controller;

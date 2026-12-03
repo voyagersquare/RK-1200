@@ -1,0 +1,246 @@
+# RK-1200 – upute za rad
+
+## Instalacija i mape
+
+Pokreni **RK-1200-Setup-x.y.z.exe**. Instaler:
+- stavlja program u *Program Files*;
+- dodaje ga u izbornik Start i, po želji, na radnu površinu;
+- po želji povezuje `.rk12` projekte s programom, tako da se otvaraju dvoklikom;
+- instalira ove upute;
+- dodaje deinstalaciju u *Postavke → Aplikacije*.
+
+Sve tvoje datoteke spremaju se u **Dokumenti\RK-1200**:
+
+| Mapa | Sadržaj |
+|---|---|
+| `Projects` | projekti (`.rk12`: zvukovi + sekvence) |
+| `Sounds` | kitovi zvukova (Disk 2, `.rk12snd`) |
+| `Sequences` | sekvence i pjesme (Disk 1, `.rk12seq`) |
+| `Exports` | izvezene pjesme i zvukovi (WAV, FLAC, OGG, MP3) |
+| `Samples` | tvoji samplovi; preglednik zvukova ovdje kreće prvi put |
+
+Prozori za spremanje i otvaranje polaze od odgovarajuće mape i pamte gdje si zadnji put bio.
+Deinstalacija ne briše tvoje datoteke.
+
+Sve se radi s prednje ploče, kao na originalu. Tipka otvara izbornik, LCD postavlja pitanje,
+a odgovaraš brojčanom tipkovnicom.
+
+| Tipka | Značenje u izbornicima |
+|---|---|
+| **0–9** | upis broja ili izbor stavke po broju |
+| **◀ / ▶** | listanje stavki ili mijenjanje vrijednosti za 1 |
+| **Enter** | potvrda |
+| **9 (Yes) / 7 (No)** | odgovor na pitanje „Da/Ne” |
+| ista tipka izbornika još jednom | izlaz iz izbornika |
+
+LED-ica iznad tipki **Set-up**, **Disk**, **Sync** i **Sample** svijetli dok je taj izbornik otvoren.
+Tipka **Run/Stop** radi uvijek, a njezina LED-ica svijetli dok sekvencer svira.
+
+## Zvučna kartica i ASIO
+
+U **File → Audio / MIDI Settings…** biraš vrstu uređaja: **ASIO**, Windows Audio (WASAPI) ili
+DirectSound. Za najmanje kašnjenje odaberi **ASIO** i upravljački program svoje zvučne kartice
+(npr. za Behringer UMC404HD njegov ASIO driver), a zatim veličinu međuspremnika (buffer).
+
+## Izvoz pjesme ili segmenta u audio datoteku
+
+**File → Export Song / Segment as Audio…**:
+- **Render**: trenutna pjesma, ili trenutni segment ponovljen 1, 2, 4 ili 8 puta.
+- **Format**: WAV 16-bit, WAV 24-bit, FLAC, Ogg Vorbis, MP3 320 kbps ili MP3 192 kbps.
+- **Sample rate**: 44100 ili 48000 Hz.
+
+Renderira se točno ono što čuješ (12-bitni zvukovi, filteri, swing, mix), bez metronoma, uz kratak
+„rep” da decayi odzvone. Renderiranje je brže od stvarnog vremena; prozor pokazuje napredak i
+može se prekinuti. Pjesma s korakom *End: Loop* izvozi se jednom, do mjesta gdje bi se ponovila.
+
+Izvoz radi i iz naredbenog retka, bez otvaranja prozora:
+
+```
+RK-1200.exe --render projekt.rk12 pjesma.mp3 --song 0
+RK-1200.exe --render projekt.rk12 beat.wav --segment 3 --loops 4 --rate 48000
+```
+
+## Prečaci na tipkovnici računala
+
+| Tipka | Funkcija |
+|---|---|
+| `A S D F G H J K` | padovi 1–8 |
+| `0–9`, `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `Space` | Run/Stop |
+| `Z` | Record |
+| `X` | Tap/Repeat |
+| `B` | Bank |
+| `T` | Tempo |
+| `V` | način fadera |
+
+## Performance (faderi i padovi)
+
+- **Bank** prebacuje banke A → B → C → D. Pad *n* svake banke svira na izlaznom kanalu *n*
+  (dok mu Set-up 17 ne dodijeli drugi kanal).
+- Tipka lijevo od fadera bira što faderi rade:
+  - **Mix**: glasnoća kanala 1–8
+  - **Tune/Decay**: ugađanje ili decay padova trenutne banke (što od toga, bira Set-up 18)
+  - **Multi Mode**: visina ili glasnoća 8 multi padova (pali ga Set-up 11 ili 12)
+- **Tap/Repeat**:
+  - kad je zaustavljen, tapkanjem određuješ tempo
+  - kad držiš pad i Tap/Repeat zajedno, udarac se ponavlja u ritmu Auto Correct postavke (i snima se)
+  - kad pjesma čeka na korak *Trigger*, nastavlja je
+- **Record/Edit** priprema snimanje (LED-ica treperi), a **Run/Stop** ga pokreće. Udarci se
+  snimaju kvantizirani na Auto Correct.
+
+## Programming – Segment način (donji natpisi)
+
+S tipkovnice upisuješ dvije znamenke i tako biraš segment 00–99. **◀ ▶** prelaze na prethodni
+ili sljedeći segment.
+
+| Tipka | Funkcija |
+|---|---|
+| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje |
+| **Swing** | 50, 54, 58, 63, 67 ili 71 % |
+| **Copy** | kopira trenutni segment u drugi, uz izbor *Replace* (zamijeni) ili *Append* (nadoveži) |
+| **Time Signature** | broj doba u taktu (x/4) |
+| **Segment Length** | duljina u taktovima (1–99) |
+| **Erase** | dok svira: drži pad da se brišu njegovi udarci; zaustavljeno: udari pad (pa 9) ili Enter za cijeli segment |
+| **Auto Correct** | kvantizacija: Off, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T |
+| **Step Program** | korak po korak: ◀ ▶ pomiču poziciju, pad dodaje ili briše udarac, Enter je kraj. Otvara se i mreža koraka. |
+
+## Programming – Song način (gornji natpisi)
+
+Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
+
+- LCD prikazuje „Song 00  St 01/05” i sadržaj trenutnog koraka. **◀ ▶** pomiču se po koracima.
+- Upis broja segmenta pa **Enter** upisuje taj segment u korak i prelazi na sljedeći.
+- **Enter** bez upisa bira pjesmu 00–99.
+
+| Tipka | Umeće korak |
+|---|---|
+| **Trigger** | pjesma ovdje čeka da pritisneš Tap/Repeat (dok svira, nastavlja pjesmu) |
+| **Repeat** | 1 = početak ponavljanja (broj puta), 2 = kraj ponavljanja |
+| **Subsong** | svira drugu pjesmu pa se vraća |
+| **End** | 1 = kraj, 2 = kraj s ponavljanjem od početka |
+| **Insert** | umeće segment na trenutno mjesto |
+| **Delete** | briše trenutni korak (potvrda 9) |
+| **Tempo Change** | promjena tempa na tom mjestu |
+| **Mix Change** | prebacuje na spremljeni mix 1–8 (vidi Set-up 15) |
+
+## Set-up (upiši dvije znamenke)
+
+| Broj | Funkcija |
+|---|---|
+| 11 | **Multi Pitch**: udari pad, a padovi 1–8 sviraju taj zvuk na 8 visina (faderi ih ugađaju) |
+| 12 | **Multi Level**: isto, ali s 8 razina glasnoće |
+| 13 | **Exit Multi Mode** |
+| 14 | **Dynamic Buttons**: 9 = padovi osjetljivi na mjesto udarca (vrh je najglasniji), 7 = isključeno |
+| 15 | **Define Mix**: sprema trenutne položaje fadera kao mix 1–8 |
+| 16 | **Select Mix**: vraća spremljeni mix 1–8 |
+| 17 | **Channel Assign**: udari pad, pa upiši izlazni kanal 1–8 |
+| 18 | **Decay/Tune Select**: faderi u Tune/Decay načinu mijenjaju ugađanje ili decay |
+| 19 | **Loop/Truncate**: udari pad, pa 1 = Truncate ili 2 = Loop (vidi dolje) |
+| 20 | **Delete Sound**: udari pad, potvrdi s 9 |
+| 21 | **1st Song Step**: od kojeg koraka pjesma kreće |
+| 22 | **MIDI Parameters**: MIDI kanal (Omni ili 1–16), pa Enter za osnovnu notu (pad A1) |
+| 23 | **Special**: vidi dolje |
+
+**Truncate:**
+- Fader 1 je početak, fader 2 kraj zvuka.
+- ◀ ▶ fino pomiču kraj za 1 ms.
+- Pad služi za preslušavanje.
+- Enter, pa 9 trajno reže zvuk i oslobađa memoriju; 7 zadržava cijeli zvuk, a rez vrijedi samo za reprodukciju.
+
+**Loop:**
+- Fader 1 ili ◀ ▶ postavljaju početak petlje.
+- 9 pali, 7 gasi petlju, Enter je kraj.
+- Zvuk s petljom traje dok ga decay ne utiša ili dok ga ne prekine novi udarac.
+
+**Special 23:**
+1. Clear All Memory
+2. Clear Sequences
+3. Clear Sounds
+4. Copy Sound (pad → pad)
+5. Swap Sounds
+6. Reverse Sound
+7. Input Filter (anti-aliasing pri uzorkovanju: 1 uključen, 2 isključen)
+8. Memory Status
+
+## Disk (jedna znamenka)
+
+Disketu zamjenjuju datoteke na računalu, a nakon izbora funkcije otvara se prozor za datoteku.
+
+| Broj | Funkcija |
+|---|---|
+| 0 | Load Sequences and Sounds (cijeli projekt `.rk12`) |
+| 1 | Save Sequences (`.rk12seq`) |
+| 2 | Save Sounds (`.rk12snd`) |
+| 3 | Load Sequences |
+| 4 | Load Segment #: biraš segment iz datoteke, pa odredišni segment |
+| 5 | Load Sounds (svih 32) |
+| 6 | Load Sound #: biraš zvuk iz datoteke, pa udariš ciljni pad |
+| 7 / 8 | Catalog Sequences / Sounds: popis sadržaja datoteke (◀ ▶) |
+| 9 | Format: na računalu nije potreban |
+
+Izbornik **File** također sprema i otvara cijeli projekt.
+
+## Sync
+
+| Broj | Funkcija |
+|---|---|
+| 1 | Internal |
+| 2 | MIDI Clock (Start, Stop, Continue i takt s vanjskog uređaja) |
+| 3 | SMPTE (vidi dolje) |
+| 4 | Click (vidi dolje) |
+
+**SMPTE:**
+- Biraš 24, 25 ili 30 fps, zatim upisuješ početno vrijeme kao 8 znamenki `hhmmssff` (npr. `01000000` za 01:00:00:00) i potvrđuješ s **Enter**.
+- LCD tada prikazuje vremenski kod koji dolazi na ulaz zvučne kartice. **Enter** zatvara prikaz.
+- Sekvencer kreće kad vremenski kod prijeđe početno vrijeme i prati ga.
+- Kad vremenski kod stane ili se vrati unatrag, sekvencer staje i čeka ponovni prolaz kroz početno vrijeme.
+
+**Click:**
+- Biraš koliko traje jedan click: 1/4, 1/8 ili 1/16.
+- Pritisni **Run/Stop**: prvi click na ulazu pokreće sekvencer, a tempo i faza prate clickove.
+- Osjetljivost određuje prag iz Sample 4.
+- Kad clickovi prestanu, sekvencer staje.
+
+## Sample
+
+Uzorkuje se kroz 12-bitni pretvarač na 26,04 kHz, kao na originalu. Zvuk ide u pad naveden na
+LCD-u („Sample -> A1”). Postoje dva izvora:
+
+- **Audio Input**: ulaz zvučne kartice (1 ili 2 kanala zbrojena u mono). Ulaz odabireš u
+  **File → Audio / MIDI Settings…**. Na Windowsu mora biti dopušten pristup mikrofonu:
+  *Postavke → Privatnost → Mikrofon → Dopusti aplikacijama za stolna računala*.
+- **Computer Audio**: sve što računalo trenutno svira (YouTube, DAW, Spotify…), preko Windows
+  WASAPI loopbacka sa zadanog izlaznog uređaja. Snima se i zvuk samog RK-1200 ako svira u tom
+  trenutku, pa tako možeš uzorkovati i vlastite patterne.
+
+Izvor mijenjaš u **File → Sampling Source**, ili na LCD-u u Sample 1 (VU) tipkama ◀ ▶. LCD tada
+prikazuje „VU In” ili „VU PC”.
+
+| Broj | Funkcija |
+|---|---|
+| 1 | VU Mode: razina ulaza na LCD-u (traka od −48 do 0 dB) |
+| 2 | Assign Voice: udari pad u koji ide sljedeći uzorak |
+| 3 | Level: isti mjerač; razinu namještaš potenciometrom **Gain** (±12 dB) |
+| 4 | Threshold Set: ◀ ▶ pomiču prag (oznaka `|` na traci) |
+| 5 | Sample Length: najveća duljina u desetinkama sekunde (1–25) |
+| 6 | Re-Sample: trajno „upisuje” trenutno ugađanje pada u zvuk |
+| 7 | Arm Sampling: čeka da signal prijeđe prag, zatim snima; LCD pokazuje napredak; **Enter** prekida |
+| 8 | Load File: učitava WAV, AIFF, FLAC ili Ogg datoteku kroz isti pretvarač |
+| 9 | Force Sampling: snima odmah, bez čekanja na prag |
+
+Kad snimanje završi, zvuk je odmah na padu. Ulazni filter (Special 23 → 7) određuje snima li
+se čisto ili s aliasingom.
+
+**Učitavanje zvuka** (desni klik na pad → *Load sound…*, *File → Load Sound…* ili Sample 8)
+otvara preglednik:
+- klik na datoteku prikaže valni oblik i odmah ga pusti (**Autoplay**), točno onako kako će
+  zvučati na padu (12-bit, 26,04 kHz);
+- **razmaknica** ga pušta ponovno;
+- **Load into A1**, dvoklik ili **Enter** stavljaju ga na pad;
+- preglednik pamti zadnju mapu.
+
+Tijekom **snimanja** LCD u gornjem retku pokazuje „Rec” i položaj (takt.doba), a u donjem liniju
+napretka kroz segment. Linija je duga 4 znaka po taktu (segment od 4 takta zauzima cijeli redak),
+a početak svakog takta označen je okomitom crticom.
+
+WAV datoteku možeš i povući mišem na pad. Desni klik na pad nudi učitavanje, izvoz i brisanje.

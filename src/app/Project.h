@@ -1,7 +1,8 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #pragma once
 
-#include "core/Engine.h"
+#include "core/Firmware.h"
+#include "core/ProjectState.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
@@ -9,39 +10,18 @@
 
 namespace rk
 {
-struct PadState
-{
-    PadParams params;
-    SamplePtr sample;
-};
-
-/** Everything that is saved with a project, apart from the sequence data which lives in
-    the engine's SequenceStore. Owned and edited on the message thread. */
-struct ProjectState
-{
-    std::array<PadState, kNumPads> pads {};
-    std::array<ChannelParams, kNumChannels> channels {};
-    double tempo = 90.0;
-    float masterVolume = 0.8f;
-    float metronomeVolume = 0.5f;
-    bool metronome = false;
-
-    double totalSampleSeconds() const
-    {
-        double total = 0.0;
-        for (const auto& p : pads)
-            if (p.sample != nullptr)
-                total += p.sample->seconds();
-        return total;
-    }
-};
-
 namespace ProjectIO
 {
-constexpr const char* kFileExtension = ".rk12";
+constexpr const char* kFileExtension = ".rk12";       ///< project: sounds and sequences
+constexpr const char* kSoundsExtension = ".rk12snd";  ///< Disk 2: sounds only
+constexpr const char* kSequencesExtension = ".rk12seq"; ///< Disk 1: sequences only
+constexpr const char* kAllPatterns = "*.rk12;*.rk12snd;*.rk12seq";
 
-juce::Result save (const juce::File& file, const ProjectState& state, const SequenceStore& store);
-juce::Result load (const juce::File& file, ProjectState& state, SequenceStore& store);
+enum Parts { Sounds = 1, Sequences = 2, All = 3 };
+
+juce::Result save (const juce::File& file, const ProjectState& state, const SequenceStore& store, int parts = All);
+/** Reads any RK-1200 file; out.hasSounds / out.hasSequences say what it contained. */
+juce::Result load (const juce::File& file, LoadedFile& out);
 
 /** Reads any format JUCE understands (WAV, AIFF, FLAC, Ogg…) and samples it to 12 bits. */
 SamplePtr importAudioFile (const juce::File& file, const SamplingOptions& options, juce::String& error);
