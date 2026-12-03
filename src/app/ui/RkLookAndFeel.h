@@ -56,6 +56,21 @@ public:
 
     juce::Font getSliderPopupFont (juce::Slider&) override { return font (14.0f * kTextScale); }
 
+    void drawToggleButton (juce::Graphics& g, juce::ToggleButton& button, bool highlighted, bool down) override
+    {
+        const float fontSize = juce::jmin (14.0f * kTextScale, (float) button.getHeight() * 0.6f);
+        const float tick = fontSize * 1.1f;
+        drawTickBox (g, button, 4.0f, ((float) button.getHeight() - tick) * 0.5f, tick, tick,
+                     button.getToggleState(), button.isEnabled(), highlighted, down);
+        g.setColour (button.findColour (juce::ToggleButton::textColourId));
+        g.setFont (font (fontSize));
+        if (! button.isEnabled())
+            g.setOpacity (0.5f);
+        g.drawFittedText (button.getButtonText(),
+                          button.getLocalBounds().withTrimmedLeft (juce::roundToInt (tick) + 12).withTrimmedRight (2),
+                          juce::Justification::centredLeft, 1);
+    }
+
     void getIdealPopupMenuItemSize (const juce::String& text, bool isSeparator, int standardHeight,
                                     int& idealWidth, int& idealHeight) override
     {

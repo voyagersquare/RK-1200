@@ -484,7 +484,7 @@ void testRecordLedAndTransport()
     r.press ("runStop");
     CHECK (r.engine.status().playing.load());
     CHECK (r.fw.ledOn ("runStopLed"));
-    CHECK (startsWith (r.lcd (1), "Bar 01.1"));
+    CHECK (startsWith (r.lcd (0), "Rec 00  Bar 01.1")); // recording: position on top, progress line below
     r.press ("runStop");
     CHECK (! r.engine.status().playing.load());
 }
@@ -539,6 +539,43 @@ void testLiveSampling()
     r.press ("key9"); // Force, then cancel with Enter
     r.press ("enter");
     CHECK (r.engine.status().samplerState.load() == (int) rk::SamplerState::Idle);
+}
+
+void testRecordProgressLine()
+{
+    Rig r;
+    r.press ("insert"); // 4-bar segment
+    r.keys ("4");
+    r.press ("enter");
+    r.press ("record");
+    r.press ("runStop");
+
+    // Play about one bar at 90 BPM (2.67 s).
+    std::vector<float> silence (48000 * 8 / 3, 0.0f);
+    r.feed (silence);
+    const auto line = r.lcd (1);
+    std::printf ("  rec %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (0), "Rec 00"));
+    int cells = 0, full = 0, ticks = 0;
+    for (char c : line)
+    {
+        const int v = (unsigned char) c;
+        if (v >= 0x10 && v <= 0x1D) { ++cells; if ((v & 7) == 5) ++full; if (v >= 0x18) ++ticks; }
+    }
+    CHECK (cells == 16);   // 4 bars fill the whole line
+    CHECK (ticks == 4);    // one tick per bar
+    CHECK (full >= 3 && full <= 5); // about a quarter done
+
+    r.press ("runStop");
+    r.press ("insert");     // 2-bar segment → 8 cells
+    r.keys ("2");
+    r.press ("enter");
+    r.press ("runStop");
+    r.feed (std::vector<float> (4800, 0.0f));
+    cells = 0;
+    for (char c : r.lcd (1))
+        cells += ((unsigned char) c >= 0x10 && (unsigned char) c <= 0x1D) ? 1 : 0;
+    CHECK (cells == 8);
 }
 
 void testSamplingSource()
@@ -617,6 +654,7 @@ int main()
         { "live sampling", testLiveSampling },
         { "sync menus", testSyncMenus },
         { "sampling source", testSamplingSource },
+        { "record progress line", testRecordProgressLine },
     };
 
     for (const auto& [name, fn] : tests)

@@ -57,6 +57,8 @@ public:
     AudioHost& audioHost() noexcept { return host; }
     Firmware& firmware() noexcept { return fw; }
     int samplingSource() const noexcept { return fw.inputSource(); }
+    /** How audio files are converted for the pads (filter, gain, length). */
+    SamplingOptions samplingOptions() const;
     void setSamplingSource (int source) { fw.setTime (nowMs()); fw.setInputSource (source); }
 
     // Hooks the window provides.
@@ -78,7 +80,6 @@ private:
     void setClean (const juce::File& file);
     void writeFile (DiskAction action, juce::File file);
     void readFile (DiskAction action, const juce::File& file);
-    SamplingOptions samplingOptions() const;
     juce::File defaultFolder() const;
 
     AudioHost& host;

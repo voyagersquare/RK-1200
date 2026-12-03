@@ -69,6 +69,7 @@ struct Command
         ArmSampling,    ///< value = seconds; recording starts when the input passes the threshold
         ForceSampling,  ///< value = seconds; recording starts now
         CancelSampling,
+        PreviewSample,  ///< sample = sound to audition at its native rate (nullptr stops)
         SetMasterVolume,
         SetMetronomeVolume,
         AllSoundOff,
@@ -211,6 +212,7 @@ private:
     std::array<PadParams, kNumPads> pads {};
     std::array<ChannelParams, kNumChannels> channels {};
     std::array<Voice, kNumChannels> voices {};
+    Voice preview {};
     std::array<LadderFilter, kNumChannels> ladders {};
     std::array<OnePole, kNumChannels> outputStage {};
     std::array<float, kNumChannels> peak {};

@@ -646,6 +646,25 @@ void testFifoResampler()
     CHECK (std::abs (rms (consumed, from) - 0.3536) < 0.02);
 }
 
+void testPreviewVoice()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.assign (2604, 1500); // 100 ms
+    auto c = cmd (rk::Command::Type::PreviewSample);
+    c.sample = s.get();
+    e.postFromUi (c);
+    auto out = render (e, 4800);
+    CHECK (rms (out) > 0.3);                 // plays without being on a pad
+    auto after = render (e, 4800);
+    CHECK (rms (after) < 1.0e-3);            // and ends with the sound
+    e.postFromUi (c);
+    render (e, 512);
+    e.postFromUi (cmd (rk::Command::Type::PreviewSample)); // nullptr stops it
+    CHECK (rms (render (e, 2048), 512) < 1.0e-3);
+}
+
 void testPerformance()
 {
     // Eight voices sounding continuously (looping retriggers) for 10 s at 48 kHz.
@@ -702,6 +721,7 @@ int main()
         { "click sync", testClickSync },
         { "smpte chase", testSmpteChase },
         { "fifo resampler", testFifoResampler },
+        { "preview voice", testPreviewVoice },
         { "performance", testPerformance },
     };
 

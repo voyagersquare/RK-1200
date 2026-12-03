@@ -191,4 +191,16 @@ prikazuje „VU In” ili „VU PC”.
 Kad snimanje završi, zvuk je odmah na padu. Ulazni filter (Special 23 → 7) određuje snima li
 se čisto ili s aliasingom.
 
+**Učitavanje zvuka** (desni klik na pad → *Load sound…*, *File → Load Sound…* ili Sample 8)
+otvara preglednik:
+- klik na datoteku prikaže valni oblik i odmah ga pusti (**Autoplay**), točno onako kako će
+  zvučati na padu (12-bit, 26,04 kHz);
+- **razmaknica** ga pušta ponovno;
+- **Load into A1**, dvoklik ili **Enter** stavljaju ga na pad;
+- preglednik pamti zadnju mapu.
+
+Tijekom **snimanja** LCD u gornjem retku pokazuje „Rec” i položaj (takt.doba), a u donjem liniju
+napretka kroz segment. Linija je duga 4 znaka po taktu (segment od 4 takta zauzima cijeli redak),
+a početak svakog takta označen je okomitom crticom.
+
 WAV datoteku možeš i povući mišem na pad. Desni klik na pad nudi učitavanje, izvoz i brisanje.

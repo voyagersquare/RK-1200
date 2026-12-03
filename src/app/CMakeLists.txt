@@ -33,7 +33,8 @@ target_sources(RK1200 PRIVATE
     ui/LcdFont.h
     ui/RkLookAndFeel.h
     ui/PanelComponent.h  ui/PanelComponent.cpp
-    ui/StepEditor.h      ui/StepEditor.cpp)
+    ui/StepEditor.h      ui/StepEditor.cpp
+    ui/SampleBrowser.h   ui/SampleBrowser.cpp)
 
 target_compile_definitions(RK1200 PRIVATE
     JUCE_WEB_BROWSER=0

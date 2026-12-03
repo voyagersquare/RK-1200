@@ -151,6 +151,20 @@ void Firmware::replaceSample (int pad, SamplePtr sample)
     changed();
 }
 
+void Firmware::previewSample (SamplePtr sample)
+{
+    if (previewing != nullptr)
+        retired.emplace_back (0, previewing);
+    previewing = std::move (sample);
+    Command c;
+    c.type = Command::Type::PreviewSample;
+    c.sample = previewing.get();
+    post (c);
+    for (auto& r : retired)
+        if (r.first == 0)
+            r.first = eng.uiCommandsPosted();
+}
+
 void Firmware::clearSound (int pad)
 {
     replaceSample (pad, nullptr);
@@ -291,6 +305,38 @@ std::string Firmware::segmentPosition() const
     return fmt ("Bar %02d.%d", t / (beats * kPpqn) + 1, (t / kPpqn) % beats + 1);
 }
 
+std::string Firmware::progressLine() const
+{
+    // A line across the LCD as long as the segment (4 cells per bar, at most the whole
+    // display), filled up to the playhead, with a tick where each bar starts. The cells use
+    // the custom characters 0x10–0x15 (fill 0–5 columns) and 0x18–0x1D (same, with a tick).
+    const auto& st = eng.status();
+    int bars = 2, len = 1;
+    {
+        ScopedSpinLock sl (eng.sequences().lock);
+        const auto& seg = eng.sequences().segments[(size_t) std::clamp (st.segment.load(), 0, kNumSegments - 1)];
+        bars = seg.bars;
+        len = std::max (1, seg.lengthTicks());
+    }
+    const int cells = std::clamp (bars * 4, 4, kLcdColumns);
+    const int dots = cells * 5;
+    const int filled = std::clamp ((int) ((double) st.tick.load() / len * dots) + 1, 0, dots);
+
+    std::vector<bool> barStart ((size_t) cells, false);
+    if (bars <= kLcdColumns)
+        for (int b = 0; b < bars; ++b)
+            barStart[(size_t) std::min (cells - 1, (int) std::lround ((double) b * cells / bars))] = true;
+
+    std::string s;
+    for (int c = 0; c < cells; ++c)
+    {
+        const int k = std::clamp (filled - c * 5, 0, 5);
+        s += (char) ((barStart[(size_t) c] ? 0x18 : 0x10) + k);
+    }
+    s.resize (kLcdColumns, ' ');
+    return s;
+}
+
 std::string Firmware::idleLine (int line) const
 {
     const auto& st = eng.status();
@@ -320,10 +366,15 @@ std::string Firmware::idleLine (int line) const
         {
             if (st.waitingForTrigger.load())
                 return fit ("Waiting: Tap");
+            if (st.recording.load())
+                return progressLine();
             return leftRight (fmt ("Seg %02d ", st.segment.load()) + segmentPosition().substr (4), rec);
         }
         return leftRight (step, rec);
     }
+
+    if (line == 0 && isPlaying && st.recording.load())
+        return leftRight (fmt ("Rec %02d", st.segment.load()), segmentPosition());
 
     if (line == 0)
     {
@@ -338,7 +389,7 @@ std::string Firmware::idleLine (int line) const
     }
 
     if (isPlaying)
-        return leftRight (segmentPosition(), rec);
+        return st.recording.load() ? progressLine() : leftRight (segmentPosition(), rec);
     return leftRight (padName (selected), rec);
 }
 

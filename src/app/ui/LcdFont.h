@@ -118,4 +118,23 @@ inline const uint8_t* lcdGlyph (int ch) noexcept
     return kLcdFont[ch - kLcdFirstChar];
 }
 
+/** Columns for any LCD character, including the progress-line characters the firmware
+    uses while recording: 0x10–0x15 fill 0–5 columns of a bar (the rest shows a thin
+    track), 0x18–0x1D are the same with a tick marking the start of a bar. */
+inline void lcdColumns (int ch, uint8_t out[5]) noexcept
+{
+    if (ch >= 0x10 && ch <= 0x1D && (ch & 7) <= 5)
+    {
+        const int filled = ch & 7;
+        for (int c = 0; c < 5; ++c)
+            out[c] = c < filled ? 0x3E : 0x08; // rows 1–5 when filled, row 3 for the track
+        if (ch >= 0x18)
+            out[0] = 0x7F;                     // bar start: a full-height tick
+        return;
+    }
+    const auto* g = lcdGlyph (ch);
+    for (int c = 0; c < 5; ++c)
+        out[c] = g[c];
+}
+
 } // namespace rk

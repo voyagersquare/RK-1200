@@ -122,6 +122,10 @@ public:
     int midiChannel() const noexcept { return midiCh; }
     int midiBaseNote() const noexcept { return midiBase; }
     void setMidiSettings (int channel, int baseNote);
+    /** Plays a sound through the engine's preview voice (nullptr stops). The firmware keeps
+        it alive until the engine no longer needs it. */
+    void previewSample (SamplePtr sample);
+
     /** 0 = audio interface input, 1 = computer audio. Returns false if unavailable. */
     bool setInputSource (int source);
     int inputSource() const noexcept { return inSource; }
@@ -226,6 +230,7 @@ private:
     std::string padName (int pad) const;
     std::string idleLine (int line) const;
     std::string segmentPosition() const;
+    std::string progressLine() const;
     double padSeconds (int pad) const;
     uint32_t padLength (int pad) const;
     void stopRepeat();
@@ -237,6 +242,7 @@ private:
     uint32_t now = 0;
 
     std::vector<std::pair<uint64_t, SamplePtr>> retired;
+    SamplePtr previewing;
     bool needsResync = false;
 
     Prompt prompt;

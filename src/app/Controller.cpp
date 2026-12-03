@@ -1,6 +1,8 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #include "Controller.h"
 
+#include "ui/SampleBrowser.h"
+
 namespace rk
 {
 Controller::Controller (AudioHost& h) : host (h), fw (h.engine(), *this)
@@ -200,18 +202,7 @@ void Controller::importSound (int pad, const juce::File& file)
 
 void Controller::chooseSoundForPad (int pad)
 {
-    chooser = std::make_unique<juce::FileChooser> ("Load sound into pad " + juce::String::charToString ((juce::juce_wchar) ('A' + padBank (pad)))
-                                                       + juce::String (padChannel (pad) + 1),
-                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory),
-                                                   "*.wav;*.aif;*.aiff;*.flac;*.ogg");
-    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                          [this, pad] (const juce::FileChooser& fc) {
-                              const auto f = fc.getResult();
-                              if (f.existsAsFile())
-                                  importSound (pad, f);
-                              else
-                                  fw.message ("Cancelled", {}, 800);
-                          });
+    SampleBrowser::show (*this, juce::jlimit (0, kNumPads - 1, pad));
 }
 
 void Controller::exportPadSound (int pad)

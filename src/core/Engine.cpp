@@ -230,6 +230,18 @@ void Engine::handle (const Command& c) noexcept
             }
             break;
 
+        case T::PreviewSample:
+            preview = {};
+            if (c.sample != nullptr && ! c.sample->pcm.empty())
+            {
+                preview.sample = c.sample;
+                preview.end = (uint32_t) c.sample->pcm.size();
+                preview.increment = kNativeSampleRate / internalRate;
+                preview.gain = 0.9f;
+                preview.active = true;
+            }
+            break;
+
         case T::CancelSampling:
             if (state.samplerState.load() != (int) SamplerState::Done)
                 state.samplerState.store ((int) SamplerState::Idle);
@@ -718,6 +730,21 @@ void Engine::renderFrame (float& outL, float& outR) noexcept
         }
 
         ++controlCounter;
+
+        // Browser preview: the sound as it will be stored, straight to the mix.
+        if (preview.active)
+        {
+            const auto idx = (uint32_t) preview.pos;
+            if (idx >= preview.end)
+                preview.active = false;
+            else
+            {
+                const float x = (float) preview.sample->pcm[idx] * kSampleScale * preview.gain;
+                sumL += x;
+                sumR += x;
+                preview.pos += preview.increment;
+            }
+        }
 
         if (click.env > 1.0e-4f)
         {
