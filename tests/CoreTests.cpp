@@ -655,7 +655,7 @@ void testPreviewVoice()
     auto c = cmd (rk::Command::Type::PreviewSample);
     c.sample = s.get();
     e.postFromUi (c);
-    auto out = render (e, 4800);
+    auto out = render (e, 6000);             // 125 ms: the sound plus the output filter's delay
     CHECK (rms (out) > 0.3);                 // plays without being on a pad
     auto after = render (e, 4800);
     CHECK (rms (after) < 1.0e-3);            // and ends with the sound
