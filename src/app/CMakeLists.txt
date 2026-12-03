@@ -122,9 +122,12 @@ if(RK1200_MP3)
         target_include_directories(rk_shine PUBLIC "${_shine_dir}/src/lib")
         set_target_properties(rk_shine PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
         if(MSVC)
-            # shine marks a few variables with a GCC attribute that MSVC does not know.
-            target_compile_definitions(rk_shine PRIVATE "__attribute__(x)=" _CRT_SECURE_NO_WARNINGS)
-            target_compile_options(rk_shine PRIVATE /W0)
+            # shine marks a few variables with a GCC attribute that MSVC does not know. MSVC
+            # cannot define function-like macros with /D, so force-include a tiny header.
+            set(_shine_compat "${CMAKE_CURRENT_BINARY_DIR}/shine_msvc_compat.h")
+            file(WRITE "${_shine_compat}" "#pragma once\n#define __attribute__(x)\n")
+            target_compile_definitions(rk_shine PRIVATE _CRT_SECURE_NO_WARNINGS)
+            target_compile_options(rk_shine PRIVATE /W0 "/FI${_shine_compat}")
         else()
             target_compile_options(rk_shine PRIVATE -w)
         endif()
