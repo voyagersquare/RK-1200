@@ -1,0 +1,412 @@
+// RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
+// Dependency-free tests for the DSP/sequencer core.
+#include "core/Engine.h"
+
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace
+{
+int failures = 0;
+int checks = 0;
+
+#define CHECK(cond)                                                                    \
+    do {                                                                               \
+        ++checks;                                                                      \
+        if (! (cond)) {                                                                \
+            ++failures;                                                                \
+            std::printf ("  FAILED %s:%d: %s\n", __FILE__, __LINE__, #cond);           \
+        }                                                                              \
+    } while (0)
+
+std::vector<float> sine (double freq, double rate, double seconds, float amp = 0.9f)
+{
+    std::vector<float> v ((size_t) (rate * seconds));
+    for (size_t i = 0; i < v.size(); ++i)
+        v[i] = amp * (float) std::sin (2.0 * 3.14159265358979 * freq * (double) i / rate);
+    return v;
+}
+
+double rms (const std::vector<float>& v, size_t from = 0)
+{
+    double s = 0.0;
+    for (size_t i = from; i < v.size(); ++i)
+        s += (double) v[i] * v[i];
+    return std::sqrt (s / std::max<size_t> (1, v.size() - from));
+}
+
+std::vector<float> render (rk::Engine& e, int frames, std::vector<float>* right = nullptr)
+{
+    std::vector<float> l ((size_t) frames), r ((size_t) frames);
+    for (int done = 0; done < frames; done += 256)
+    {
+        const int n = std::min (256, frames - done);
+        e.process (l.data() + done, r.data() + done, n);
+    }
+    if (right != nullptr)
+        *right = r;
+    return l;
+}
+
+rk::Command cmd (rk::Command::Type t, int index = 0, float value = 0.0f)
+{
+    rk::Command c;
+    c.type = t;
+    c.index = index;
+    c.value = value;
+    return c;
+}
+
+void testQuantise()
+{
+    CHECK (rk::quantise12 (0.0f) == 0);
+    CHECK (rk::quantise12 (1.0f) == 2047);
+    CHECK (rk::quantise12 (-1.0f) == -2048);
+    CHECK (rk::quantise12 (5.0f) == 2047);
+    CHECK (rk::quantise12 (-0.0001f) == -1); // truncation toward -inf like a plain ADC
+}
+
+void testSampling()
+{
+    rk::SamplingOptions opt;
+    auto in = sine (1000.0, 44100.0, 1.0);
+    auto s = rk::sampleFromAudio (in.data(), in.size(), 44100.0, opt, "sine");
+    CHECK (std::abs ((double) s->size() - 26040.0) < 2.0);
+    CHECK (s->name == "sine");
+
+    int peak = 0;
+    for (auto v : s->pcm)
+        peak = std::max (peak, std::abs ((int) v));
+    CHECK (peak > 1700 && peak <= 2048);
+
+    // Max length is enforced.
+    auto longIn = sine (100.0, 48000.0, 5.0);
+    auto clipped = rk::sampleFromAudio (longIn.data(), longIn.size(), 48000.0, opt, "long");
+    CHECK (clipped->size() == (size_t) (rk::kMaxSampleSeconds * rk::kNativeSampleRate));
+
+    // With the input filter, a 20 kHz tone (above the 13 kHz Nyquist) is removed;
+    // without it, it aliases down and survives.
+    auto hf = sine (20000.0, 96000.0, 0.5);
+    auto filtered = rk::sampleFromAudio (hf.data(), hf.size(), 96000.0, opt, "hf");
+    rk::SamplingOptions raw = opt;
+    raw.inputFilter = false;
+    auto aliased = rk::sampleFromAudio (hf.data(), hf.size(), 96000.0, raw, "hf");
+
+    auto toFloat = [] (const rk::SampleData& d) {
+        std::vector<float> f (d.pcm.size());
+        for (size_t i = 0; i < f.size(); ++i)
+            f[i] = d.pcm[i] / 2048.0f;
+        return f;
+    };
+    const double rFiltered = rms (toFloat (*filtered), 200);
+    const double rAliased = rms (toFloat (*aliased), 200);
+    std::printf ("  20 kHz tone rms: filtered %.4f, unfiltered %.4f\n", rFiltered, rAliased);
+    CHECK (rFiltered < 0.02);
+    CHECK (rAliased > 0.3);
+
+    // Normalise scales the peak to full scale.
+    auto quiet = sine (200.0, 44100.0, 0.2, 0.1f);
+    rk::SamplingOptions norm = opt;
+    norm.normalise = true;
+    auto n = rk::sampleFromAudio (quiet.data(), quiet.size(), 44100.0, norm, "q");
+    int npeak = 0;
+    for (auto v : n->pcm)
+        npeak = std::max (npeak, std::abs ((int) v));
+    CHECK (npeak > 1900);
+}
+
+void testSegmentEditing()
+{
+    rk::Segment seg;
+    CHECK (seg.lengthTicks() == 2 * 4 * rk::kPpqn);
+    CHECK (seg.insert ({ 96, 1, 100, 0 }));
+    CHECK (seg.insert ({ 0, 2, 100, 0 }));
+    CHECK (seg.insert ({ 48, 3, 100, 0 }));
+    CHECK (seg.numEvents == 3);
+    CHECK (seg.events[0].tick == 0 && seg.events[1].tick == 48 && seg.events[2].tick == 96);
+
+    CHECK (seg.insert ({ 48, 3, 50, 0 })); // replace, not duplicate
+    CHECK (seg.numEvents == 3 && seg.events[1].velocity == 50);
+    CHECK (seg.contains (96, 1));
+    CHECK (seg.remove (96, 1));
+    CHECK (! seg.contains (96, 1));
+
+    seg.insert ({ 700, 4, 100, 0 });
+    seg.bars = 1;
+    seg.trimToLength();
+    CHECK (! seg.contains (700, 4));
+
+    seg.insert ({ 10, 5, 100, 0 });
+    seg.insert ({ 20, 5, 100, 0 });
+    seg.clearPad (5);
+    CHECK (! seg.contains (10, 5) && ! seg.contains (20, 5));
+
+    // Swing moves only the off-beat sixteenths.
+    seg.swing = 67;
+    CHECK (seg.swungTick (0) == 0);
+    CHECK (seg.swungTick (24) == 24 + (int) std::lround (48 * 0.67 - 24));
+    CHECK (seg.swungTick (48) == 48);
+}
+
+std::shared_ptr<const rk::SampleData> impulseSample()
+{
+    auto s = std::make_shared<rk::SampleData>();
+    s->name = "click";
+    s->pcm.assign (2000, 0);
+    for (int i = 0; i < 200; ++i)
+        s->pcm[(size_t) i] = 2000;
+    return s;
+}
+
+void testEnginePlaysPad()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = impulseSample();
+
+    auto c = cmd (rk::Command::Type::SetSample, 7);
+    c.sample = s.get();
+    e.postFromUi (c);
+
+    auto silent = render (e, 2048);
+    CHECK (rms (silent) < 1e-6);
+
+    auto t = cmd (rk::Command::Type::TriggerPad, 7);
+    e.postFromUi (t);
+    auto out = render (e, 2048);
+    CHECK (rms (out) > 0.01);
+    CHECK (e.status().padHits[7].load() == 1);
+    CHECK (e.status().uiCommandsProcessed.load() == e.uiCommandsPosted());
+}
+
+double firstOnsetMs (const std::vector<float>& v, double rate, float threshold = 0.05f)
+{
+    for (size_t i = 0; i < v.size(); ++i)
+        if (std::abs (v[i]) > threshold)
+            return 1000.0 * (double) i / rate;
+    return -1.0;
+}
+
+void testTunePitchesByClock()
+{
+    // A pad tuned +7 semitones plays the same material faster: a held sample ends sooner.
+    auto measureLength = [] (float tune) {
+        rk::Engine e;
+        e.prepare (48000.0);
+        auto s = std::make_shared<rk::SampleData>();
+        s->pcm.assign (2604, 1500); // 100 ms of DC at native rate
+        auto c = cmd (rk::Command::Type::SetSample, 6);
+        c.sample = s.get();
+        e.postFromUi (c);
+        auto p = cmd (rk::Command::Type::SetPadParams, 6);
+        p.pad.tune = tune;
+        e.postFromUi (p);
+        e.postFromUi (cmd (rk::Command::Type::TriggerPad, 6));
+        auto out = render (e, 48000);
+        size_t last = 0;
+        for (size_t i = 0; i < out.size(); ++i)
+            if (std::abs (out[i]) > 0.05f)
+                last = i;
+        return 1000.0 * (double) last / 48000.0;
+    };
+
+    const double base = measureLength (0.0f);
+    const double up = measureLength (7.0f);
+    const double down = measureLength (-8.0f);
+    std::printf ("  held length: -8 st %.1f ms, 0 st %.1f ms, +7 st %.1f ms\n", down, base, up);
+    CHECK (std::abs (base - 100.0) < 3.0);
+    CHECK (std::abs (up - 100.0 / std::pow (2.0, 7.0 / 12.0)) < 3.0);
+    CHECK (std::abs (down - 100.0 * std::pow (2.0, 8.0 / 12.0)) < 4.0);
+}
+
+void testSequencerTiming()
+{
+    rk::Engine e;
+    const double rate = 48000.0;
+    e.prepare (rate);
+    auto s = impulseSample();
+
+    auto c = cmd (rk::Command::Type::SetSample, 7);
+    c.sample = s.get();
+    e.postFromUi (c);
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+
+    {
+        auto& seg = e.sequences().segments[0];
+        rk::ScopedSpinLock sl (e.sequences().lock);
+        seg.bars = 1;
+        seg.insert ({ rk::kPpqn, 7, 127, 0 }); // beat 2 → 500 ms at 120 BPM
+    }
+
+    e.postFromUi (cmd (rk::Command::Type::Play));
+    auto out = render (e, (int) (rate * 1.2));
+    const double onset = firstOnsetMs (out, rate);
+    std::printf ("  sequenced hit at %.2f ms (expected 500)\n", onset);
+    CHECK (std::abs (onset - 500.0) < 4.0); // allows for decimator group delay
+    CHECK (e.status().playing.load());
+
+    e.postFromUi (cmd (rk::Command::Type::Stop));
+    render (e, 256);
+    CHECK (! e.status().playing.load());
+}
+
+void testRecordingQuantises()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 1.0f));
+    e.postFromUi (cmd (rk::Command::Type::Play));
+
+    // Run ~130 ms (≈ 25 ticks at 120 BPM) and hit pad 3: should land on the 1/16 at 24.
+    render (e, (int) (48000 * 0.130));
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, 3));
+    render (e, 256);
+
+    const auto& seg = e.sequences().segments[0];
+    CHECK (seg.numEvents == 1);
+    if (seg.numEvents == 1)
+    {
+        std::printf ("  recorded at tick %d\n", seg.events[0].tick);
+        CHECK (seg.events[0].tick == 24);
+        CHECK (seg.events[0].pad == 3);
+    }
+}
+
+void testSongMode()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    {
+        auto& st = e.sequences();
+        rk::ScopedSpinLock sl (st.lock);
+        st.segments[0].bars = 1;
+        st.segments[1].bars = 1;
+        st.song[0] = { 0, 2 };
+        st.song[1] = { 1, 1 };
+        st.songLength = 2;
+    }
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 240.0f)); // 1 bar = 1 s
+    e.postFromUi (cmd (rk::Command::Type::SetPlayMode, (int) rk::PlayMode::Song));
+    e.postFromUi (cmd (rk::Command::Type::Play));
+
+    render (e, (int) (48000 * 0.5));
+    CHECK (e.status().segment.load() == 0);
+    render (e, 48000);
+    CHECK (e.status().segment.load() == 0); // second repeat
+    render (e, 48000);
+    CHECK (e.status().segment.load() == 1);
+    render (e, 48000);
+    CHECK (! e.status().playing.load()); // song ended
+}
+
+void testMidiClockSync()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetSync, (int) rk::SyncMode::MidiClock));
+    e.postFromMidi (cmd (rk::Command::Type::MidiStart));
+    render (e, 64);
+    CHECK (e.status().playing.load());
+
+    for (int i = 0; i < 24; ++i) // one quarter note of clock
+    {
+        e.postFromMidi (cmd (rk::Command::Type::MidiClock, 0, i == 0 ? 0.0f : 0.0208333f));
+        render (e, 64);
+    }
+    CHECK (e.status().tick.load() == rk::kPpqn);
+    CHECK (std::abs (e.status().externalTempo.load() - 120.0f) < 1.0f);
+
+    e.postFromMidi (cmd (rk::Command::Type::MidiStop));
+    render (e, 64);
+    CHECK (! e.status().playing.load());
+}
+
+void testRetriggerCutsSameChannel()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto loud = std::make_shared<rk::SampleData>();
+    loud->pcm.assign (26040, 1800);
+    auto c = cmd (rk::Command::Type::SetSample, 0); // A1, channel 1
+    c.sample = loud.get();
+    e.postFromUi (c);
+    // B1 (pad 8) shares channel 1 and has no sound: triggering it must not cut A1
+    // because an empty pad does not start a voice, but an assigned one would.
+    auto b = cmd (rk::Command::Type::SetSample, 8);
+    auto quiet = std::make_shared<rk::SampleData>();
+    quiet->pcm.assign (100, 0);
+    b.sample = quiet.get();
+    e.postFromUi (b);
+
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, 0));
+    render (e, 4800);
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, 8));
+    render (e, 4800);
+    auto tail = render (e, 4800);
+    CHECK (rms (tail) < 1e-3); // channel 1 now plays the short silent sound
+}
+
+void testPerformance()
+{
+    // Eight voices sounding continuously (looping retriggers) for 10 s at 48 kHz.
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.resize (26040);
+    for (size_t i = 0; i < s->pcm.size(); ++i)
+        s->pcm[i] = (int16_t) (1500.0 * std::sin ((double) i * 0.05));
+    for (int p = 0; p < 8; ++p)
+    {
+        auto c = cmd (rk::Command::Type::SetSample, p);
+        c.sample = s.get();
+        e.postFromUi (c);
+    }
+
+    std::vector<float> l (512), r (512);
+    const int blocks = 48000 * 10 / 512;
+    const auto start = std::chrono::steady_clock::now();
+    for (int b = 0; b < blocks; ++b)
+    {
+        if (b % 90 == 0)
+            for (int p = 0; p < 8; ++p)
+                e.postFromUi (cmd (rk::Command::Type::TriggerPad, p));
+        e.process (l.data(), r.data(), 512);
+    }
+    const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
+    const double factor = 10.0 / secs;
+    std::printf ("  8 voices: %.1fx real time (%.1f%% of one core)\n", factor, 100.0 / factor);
+    CHECK (factor > 5.0);
+}
+
+} // namespace
+
+int main()
+{
+    const std::vector<std::pair<const char*, std::function<void()>>> tests {
+        { "quantise", testQuantise },
+        { "sampling", testSampling },
+        { "segment editing", testSegmentEditing },
+        { "engine plays pad", testEnginePlaysPad },
+        { "tune by clock", testTunePitchesByClock },
+        { "sequencer timing", testSequencerTiming },
+        { "recording quantises", testRecordingQuantises },
+        { "song mode", testSongMode },
+        { "midi clock sync", testMidiClockSync },
+        { "retrigger cuts channel", testRetriggerCutsSameChannel },
+        { "performance", testPerformance },
+    };
+
+    for (const auto& [name, fn] : tests)
+    {
+        std::printf ("[%s]\n", name);
+        fn();
+    }
+
+    std::printf ("\n%d checks, %d failures\n", checks, failures);
+    return failures == 0 ? 0 : 1;
+}

@@ -1,0 +1,6 @@
+/build*/
+/out/
+.vs/
+.vscode/
+*.blend1
+assets/panel/render/_tile_*
