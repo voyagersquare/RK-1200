@@ -8,7 +8,7 @@ namespace rk
 namespace
 {
 const juce::Colour kBackdrop (0xff1c1e20);
-const juce::Colour kLcdInk (0xff0a2440);
+const juce::Colour kLcdInk (0xfff2f4f5); // white dots on the black display
 
 bool isAudioFile (const juce::String& path)
 {
@@ -238,7 +238,7 @@ void PanelComponent::drawLcd (juce::Graphics& g) const
     // display looks the same on every system.
     const float pitch = juce::jmin (cellW / 6.0f, cellH / 9.0f);
     const float dot = pitch * 0.82f;
-    const juce::Colour lit = kLcdInk.withAlpha (0.9f), unlit = kLcdInk.withAlpha (0.06f);
+    const juce::Colour lit = kLcdInk.withAlpha (0.95f), unlit = kLcdInk.withAlpha (0.045f);
 
     for (int line = 0; line < 2; ++line)
     {

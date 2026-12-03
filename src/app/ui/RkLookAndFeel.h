@@ -27,7 +27,7 @@ public:
         return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
     }
 
-    juce::Font getPopupMenuFont() override { return font (15.0f * kTextScale * 0.9f); }
+    juce::Font getPopupMenuFont() override { return font (15.0f * kTextScale * 0.9f * 0.8f); }
 
     juce::Font getMenuBarFont (juce::MenuBarComponent& bar, int, const juce::String&) override
     {
