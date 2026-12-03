@@ -69,6 +69,12 @@ screen-printed legends, buttons, pads, faders, knobs, LCD and LEDs. It renders t
 * `fader_cap.png`, `knob_*.png`: sprites with their own shadows, from a shadow catcher; the knobs are
   64-frame film strips
 
+The panel is weathered procedurally in its materials: patina and yellowing, dirt collecting in
+corners (ambient occlusion), chipped paint on edges (bevel-normal mask), scratches, peeled patches
+on the light strips, rubbed legends, yellowed caps and pads polished in the middle. Every
+button differs, because the noise is seeded per object. `"wear"` in `layout.json` sets the amount
+(0 = factory new, 1 = well used).
+
 At run time `PanelComponent` draws the base layer. It then copies the region of each pressed control from
 the pressed layer and each lit LED from the LED layer, and draws the sprites at their current positions.
 The LCD text is drawn live. Every layer is rendered from the same orthographic camera, so the regions
