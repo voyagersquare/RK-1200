@@ -11,8 +11,8 @@ const juce::Colour kCellBeat (0xff3d4144);
 const juce::Colour kCream (0xffefeadc);
 const juce::Colour kBlue (0xff3f78c4);
 const juce::Colour kRed (0xffd0283c);
-constexpr int kLabelWidth = 150;
-constexpr int kHeader = 40;
+constexpr int kLabelWidth = 260;
+constexpr int kHeader = 64;
 } // namespace
 
 StepEditor::StepEditor (Controller& controller) : ctl (controller)
@@ -33,6 +33,7 @@ StepEditor::StepEditor (Controller& controller) : ctl (controller)
 
     segLabel.setColour (juce::Label::textColourId, kCream);
     segLabel.setJustificationType (juce::Justification::centredLeft);
+    segLabel.setFont (juce::FontOptions (26.0f));
     addAndMakeVisible (segLabel);
 
     startTimerHz (25);
@@ -60,13 +61,13 @@ juce::Rectangle<float> StepEditor::gridArea() const
 void StepEditor::resized()
 {
     auto top = getLocalBounds().removeFromTop (kHeader).reduced (6);
-    prevSeg.setBounds (top.removeFromLeft (28));
+    prevSeg.setBounds (top.removeFromLeft (48));
     top.removeFromLeft (4);
-    nextSeg.setBounds (top.removeFromLeft (28));
+    nextSeg.setBounds (top.removeFromLeft (48));
     top.removeFromLeft (10);
     for (int b = kNumBanks - 1; b >= 0; --b)
     {
-        bankButtons[b].setBounds (top.removeFromRight (30));
+        bankButtons[b].setBounds (top.removeFromRight (50));
         top.removeFromRight (4);
     }
     segLabel.setBounds (top);
@@ -91,7 +92,7 @@ void StepEditor::paint (juce::Graphics& g)
     for (int b = 0; b < kNumBanks; ++b)
         bankButtons[b].setColour (juce::TextButton::buttonColourId, b == bank ? kBlue : kCell);
 
-    g.setFont (juce::FontOptions (13.0f));
+    g.setFont (juce::FontOptions (24.0f));
     for (int r = 0; r < kPadsPerBank; ++r)
     {
         const int pad = bank * kPadsPerBank + r;
@@ -202,8 +203,8 @@ StepEditorWindow::StepEditorWindow (Controller& controller)
     setUsingNativeTitleBar (true);
     setContentOwned (new StepEditor (controller), false);
     setResizable (true, true);
-    setResizeLimits (600, 300, 4000, 1200);
-    centreWithSize (1000, 420);
+    setResizeLimits (900, 500, 4000, 2000);
+    centreWithSize (1500, 720);
 }
 
 } // namespace rk

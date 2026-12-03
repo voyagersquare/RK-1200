@@ -2,6 +2,7 @@
 #include "AudioHost.h"
 #include "Controller.h"
 #include "ui/PanelComponent.h"
+#include "ui/RkLookAndFeel.h"
 #include "ui/StepEditor.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
@@ -18,7 +19,7 @@ public:
         setUsingNativeTitleBar (true);
         auto* panel = new PanelComponent (ctl);
         setContentOwned (panel, false);
-        setMenuBar (this);
+        setMenuBar (this, RkLookAndFeel::kMenuBarHeight);
         setResizable (true, true);
         setResizeLimits (640, 520, 4000, 3200);
 
@@ -145,7 +146,8 @@ private:
     {
         auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 0, 2, 2,
                                                                  true, false, true, false);
-        selector->setSize (560, 480);
+        selector->setItemHeight (RkLookAndFeel::kItemHeight);
+        selector->setSize (900, 760);
 
         juce::DialogWindow::LaunchOptions o;
         o.content.setOwned (selector);
@@ -195,6 +197,8 @@ public:
 
     void initialise (const juce::String& commandLine) override
     {
+        juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
+
         juce::PropertiesFile::Options o;
         o.applicationName = "RK-1200";
         o.folderName = "RK-1200";
@@ -230,6 +234,7 @@ public:
             settings->setValue ("midiChannel", host->midiChannel.load());
         }
         window.reset();
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
         controller.reset();
         host.reset();
         props.closeFiles();
@@ -251,6 +256,7 @@ public:
     }
 
 private:
+    RkLookAndFeel lookAndFeel; // must outlive every component
     juce::ApplicationProperties props;
     std::unique_ptr<AudioHost> host;
     std::unique_ptr<Controller> controller;

@@ -366,7 +366,7 @@ for ln in L["lines"]:
     flat_rect("Rule", ln["x1"], ln["y"] - 1.6, ln["x2"], ln["y"] + 1.6, PLATE_Z + 0.01, MAT["blue"])
 
 # Labels. Small print is scaled up slightly so it stays legible at screen sizes.
-SMALL = 1.22
+SMALL = 1.0  # sizes in layout.json are final
 for t in L["text"]:
     if t.get("size", 9) < 18:
         t["size"] = t["size"] * SMALL

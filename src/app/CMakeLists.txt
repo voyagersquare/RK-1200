@@ -30,6 +30,7 @@ target_sources(RK1200 PRIVATE
     Project.h        Project.cpp
     ui/PanelLayout.h     ui/PanelLayout.cpp
     ui/LcdFont.h
+    ui/RkLookAndFeel.h
     ui/PanelComponent.h  ui/PanelComponent.cpp
     ui/StepEditor.h      ui/StepEditor.cpp)
 
