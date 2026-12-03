@@ -7,13 +7,18 @@ src/core/      Plain C++17, no JUCE. Unit-tested by tests/CoreTests.cpp.
   Sample.*       12-bit sound storage; band-limited / point-sampling conversion from any rate
   Dsp.*          Ladder (SSM2044-style) filter, one-pole, FIR decimator
   Sequence.*     Segments (patterns), song steps, quantise and swing
-  Engine.*       Voices, channel filters, mixer, oversampling, sequencer clock, MIDI clock
+  Engine.*       Voices, channel filters, mixer, oversampling, sequencer clock, song
+                 state machine, note repeat, MIDI clock
+  ProjectState.h Pads, channels and settings saved with a project
+  Firmware.*     The front-panel "operating system": menus, LCD, LEDs, keypad, faders.
+                 Unit-tested by tests/FirmwareTests.cpp, which presses buttons and reads the LCD
 src/app/       JUCE desktop application
   AudioHost.*    Audio device + MIDI input → Engine
-  Controller.*   Front-panel "firmware": button logic, modes, LCD text, files
+  Controller.*   Connects Firmware to the desktop: file dialogs, audio import, MIDI settings
   Project.*      .rk12 project files (XML, sounds embedded), audio file import/export
   ui/PanelLayout.*     Reads assets/panel/layout.json and the rendered layers
   ui/PanelComponent.*  Draws the photographic panel, handles mouse/keyboard/drag & drop
+  ui/LcdFont.h         5×7 dot-matrix character set for the LCD
   ui/StepEditor.*      Step programming grid
 assets/panel/layout.json   Geometry of every control (design units, 1382 × 1073)
 assets/blender/            Procedural Blender model + renderer for the panel
@@ -40,7 +45,7 @@ replacement. This means the audio thread never frees memory and never reads free
 ```
 pad trigger ─► voice (ZOH read of 12-bit data at 26.04 kHz × 2^(tune/12))
             ─► decay envelope
-            ─► channel filter  [1-2 dynamic ladder · 3-6 fixed ladder · 7-8 open]
+            ─► channel filter  [1-2 pitch-tracking ladder · 3-6 fixed ladder · 7-8 open]
             ─► fader, pan ─► mix
    (all of the above at 4× the host rate)
             ─► 128-tap FIR decimator ─► output
@@ -70,9 +75,7 @@ line up exactly.
 
 ## Roadmap
 
-* Live sampling from an audio input (threshold, arm, force), with the VU mode
-* Multi pitch / multi level modes, loop and truncate editing on the panel
-* Song-mode extras: tempo change, mix change, sub-songs, trigger
+* Phase 2: live sampling from an audio input (VU mode, level, threshold, arm, force) and Click / SMPTE sync
 * Individual channel outputs to multi-output audio interfaces
 * Rendering a song or segment to WAV
 * Calibrating the filters and the output stage against recordings of the hardware

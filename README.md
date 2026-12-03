@@ -13,11 +13,13 @@ instrument and models the parts that give it its sound:
   interpolation (zero-order hold), so the familiar grit and pitch-dependent aliasing are there.
 - **Eight output channels, one voice each.** Pad *n* of every bank plays on channel *n*, so a new hit cuts
   the previous one on that channel.
-- **Channel filters:** dynamic 4-pole filters (in the style of the SSM2044) on channels 1–2, fixed filters
-  on 3–6, and no filter on 7–8.
+- **Channel filters:** on channels 1–2, 4-pole filters (in the style of the SSM2044) that follow the
+  playback pitch; fixed filters on 3–6; and no filter on 7–8.
 - **Decay** per sound (0–31, 31 = no decay).
-- **Sequencer:** 99 segments, 96 PPQN, auto-correct (1/8 … 1/32T), swing 50–71 %, time signature,
-  segment length, song mode with repeats, metronome, tap tempo, and step programming.
+- **Sequencer:** 100 segments and 100 songs, 96 PPQN, auto-correct (1/8 … 1/32T), swing 50–71 %,
+  time signature, segment length, metronome, tap tempo, note repeat, erase while playing, and step
+  programming. Songs contain segment steps plus repeat, sub-song, trigger, tempo-change,
+  mix-change and end steps.
 - **MIDI:** notes trigger pads (velocity applies to dynamic pads), and the sequencer can follow MIDI
   clock / start / stop / continue.
 
@@ -29,23 +31,16 @@ Its look follows the original hardware, but it carries its own branding.
 
 ## Using it
 
-| Control | Function |
-|---|---|
-| Pads 1–8 / keys `A S D F G H J K` | Play the pad in the current bank. Where you click on a pad sets the velocity when dynamic buttons are on (Set-up 14). |
-| **Bank** / `B` | Bank A → B → C → D |
-| **Run/Stop** / `Space`, **Record/Edit** / `Z` | Transport. Hits are recorded quantised to the segment's auto-correct setting. |
-| **Tap/Repeat** / `X` | Tap tempo |
-| Faders + **Performance** button / `V` | Mix volume → tune → decay for the 8 pads of the current bank |
-| **Programming** button | Segment ⇄ song mode. In segment mode the buttons do what their lower label says, in song mode what their upper label says. |
-| **Tempo**, ◀ ▶, keypad, **Enter** | Enter values. With no mode active, the keypad selects a segment and ◀ ▶ step through segments. |
-| **Disk** then 1 / 3 / 5 | Save project / open project / load a sound into the selected pad |
-| **Sync** then 1 / 2 | Internal / MIDI clock |
-| **Sample**, then **Enter** | Load an audio file into the selected pad. The **Gain** knob sets the sampling gain. |
-| **Set-up** then 14 / 18 / 20 / 22 / 23 | Dynamic buttons / fader tune⇄decay / delete sound / MIDI base note / input filter |
+Everything is done from the front panel, as on the original. The menu buttons (**Set-up**,
+**Disk**, **Sync**, **Sample**, **Tempo**) and the Programming buttons ask their questions on the
+2×16 LCD. You answer with the keypad: digits, ◀ ▶, **Enter**, and **9 = Yes / 7 = No**. All Set-up
+functions 11–23 work, as do Disk 0–8 (files replace the floppy) and every Programming function in
+both segment mode and song mode (repeats, sub-songs, trigger, tempo and mix changes).
 
-You can drag WAV/AIFF/FLAC files onto pads; several files fill consecutive pads. Right-click a pad for
-load, export and clear. **File** menu → *Audio / MIDI Settings* picks the output device and MIDI inputs.
-Projects are saved as `.rk12` files, with all sounds embedded.
+A complete user guide, in Croatian, is in [`docs/UPUTE.md`](docs/UPUTE.md).
+
+Computer keyboard: `A S D F G H J K` play pads 1–8, `0–9` / `Enter` / arrow keys work the keypad,
+`Space` runs and stops, `Z` records, `X` is Tap/Repeat, `B` changes bank.
 
 ## Building
 

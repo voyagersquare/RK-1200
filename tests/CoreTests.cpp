@@ -279,6 +279,7 @@ void testRecordingQuantises()
 
 void testSongMode()
 {
+    // Song 00: REPEAT x2 [SEG 00] END REPEAT, TEMPO 120, MIX 2, SEG 01, END.
     rk::Engine e;
     e.prepare (48000.0);
     {
@@ -286,9 +287,16 @@ void testSongMode()
         rk::ScopedSpinLock sl (st.lock);
         st.segments[0].bars = 1;
         st.segments[1].bars = 1;
-        st.song[0] = { 0, 2 };
-        st.song[1] = { 1, 1 };
-        st.songLength = 2;
+        auto& song = st.songs[0];
+        song.insert (0, { rk::SongStep::Type::RepeatStart, 2, 0 });
+        song.insert (1, rk::SongStep::segment (0));
+        song.insert (2, { rk::SongStep::Type::RepeatEnd, 0, 0 });
+        song.insert (3, { rk::SongStep::Type::TempoChange, 0, 1200 });
+        song.insert (4, { rk::SongStep::Type::MixChange, 1, 0 });
+        song.insert (5, rk::SongStep::segment (1));
+        song.insert (6, { rk::SongStep::Type::End, 0, 0 });
+        st.mixes[1].defined = true;
+        st.mixes[1].volume.fill (0.25f);
     }
     e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 240.0f)); // 1 bar = 1 s
     e.postFromUi (cmd (rk::Command::Type::SetPlayMode, (int) rk::PlayMode::Song));
@@ -300,8 +308,132 @@ void testSongMode()
     CHECK (e.status().segment.load() == 0); // second repeat
     render (e, 48000);
     CHECK (e.status().segment.load() == 1);
+    CHECK (std::abs (e.status().tempo.load() - 120.0f) < 0.01f); // tempo change step
+    CHECK (e.status().currentMix.load() == 1);                    // mix change step
+    render (e, 48000 * 2 + 4800);                                 // 1 bar at 120 BPM = 2 s
+    CHECK (! e.status().playing.load());                          // END stops the song
+}
+
+void testSubsongAndTrigger()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    {
+        auto& st = e.sequences();
+        rk::ScopedSpinLock sl (st.lock);
+        for (auto& s : st.segments)
+            s.bars = 1;
+        st.songs[0].insert (0, rk::SongStep::segment (5));
+        st.songs[0].insert (1, { rk::SongStep::Type::Subsong, 1, 0 });
+        st.songs[0].insert (2, { rk::SongStep::Type::Trigger, 0, 0 });
+        st.songs[0].insert (3, rk::SongStep::segment (7));
+        st.songs[1].insert (0, rk::SongStep::segment (6));
+    }
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 240.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetPlayMode, (int) rk::PlayMode::Song));
+    e.postFromUi (cmd (rk::Command::Type::Play));
+
+    render (e, 24000);
+    CHECK (e.status().segment.load() == 5);
     render (e, 48000);
-    CHECK (! e.status().playing.load()); // song ended
+    CHECK (e.status().segment.load() == 6);     // inside the subsong
+    CHECK (e.status().song.load() == 1);
+    render (e, 48000);
+    CHECK (e.status().waitingForTrigger.load()); // back in song 00 at the Trigger step
+    render (e, 48000);
+    CHECK (e.status().waitingForTrigger.load()); // still waiting
+    e.postFromUi (cmd (rk::Command::Type::SongContinue));
+    render (e, 24000);
+    CHECK (! e.status().waitingForTrigger.load());
+    CHECK (e.status().segment.load() == 7);
+}
+
+void testNoteRepeatAndErase()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 1.0f));
+    e.postFromUi (cmd (rk::Command::Type::Play));
+    auto rep = cmd (rk::Command::Type::NoteRepeat, 2);
+    e.postFromUi (rep);
+    render (e, 47000); // just under 2 beats at 120 BPM: sixteenths at 0, 24 … 168
+    e.postFromUi (cmd (rk::Command::Type::NoteRepeat, -1));
+    render (e, 256);
+
+    int hits = 0;
+    {
+        const auto& seg = e.sequences().segments[0];
+        for (int i = 0; i < seg.numEvents; ++i)
+            hits += seg.events[(size_t) i].pad == 2 ? 1 : 0;
+    }
+    std::printf ("  note repeat recorded %d hits\n", hits);
+    CHECK (hits == 8);
+
+    // Holding erase removes that pad's hits as the playhead passes over them.
+    e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 0.0f));
+    e.postFromUi (cmd (rk::Command::Type::EraseHold, 2));
+    render (e, 48000 * 4); // full 2-bar loop
+    e.postFromUi (cmd (rk::Command::Type::EraseHold, -1));
+    render (e, 256);
+    CHECK (e.sequences().segments[0].numEvents == 0);
+}
+
+void testChannelAssignAndLoop()
+{
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.assign (2604, 1500); // 100 ms
+
+    auto c = cmd (rk::Command::Type::SetSample, 0);
+    c.sample = s.get();
+    e.postFromUi (c);
+    auto p = cmd (rk::Command::Type::SetPadParams, 0);
+    p.pad.channel = 7;      // A1 → channel 8
+    p.pad.loop = true;      // loops until retriggered
+    p.pad.loopStart = 1000;
+    e.postFromUi (p);
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, 0));
+    render (e, 48000);      // 1 s: much longer than the sound
+    auto tail = render (e, 4800);
+    CHECK (rms (tail) > 0.2); // still sounding thanks to the loop
+    CHECK (e.status().channelLevel[7].load() > 0.1f);
+    CHECK (e.status().channelLevel[0].load() < 1.0e-6f);
+}
+
+double toneRmsThroughChannel (int pad, float tune)
+{
+    // A 12 kHz tone at the native rate, played on the given pad's channel.
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.resize (26040);
+    for (size_t i = 0; i < s->pcm.size(); ++i)
+        s->pcm[i] = (int16_t) (1800.0 * std::sin (2.0 * 3.14159265358979 * 9000.0 * (double) i / 26040.0));
+    auto c = cmd (rk::Command::Type::SetSample, pad);
+    c.sample = s.get();
+    e.postFromUi (c);
+    auto p = cmd (rk::Command::Type::SetPadParams, pad);
+    p.pad.tune = tune;
+    e.postFromUi (p);
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, pad));
+    auto out = render (e, 24000);
+    return rms (out, 4000);
+}
+
+void testTrackingFilter()
+{
+    // Channel 1 tracks pitch: a 9 kHz tone tuned down 8 semitones (5.7 kHz) passes,
+    // and its level stays similar to the untuned case because the filter follows.
+    const double ch1Down = toneRmsThroughChannel (0, -8.0f);
+    const double ch1 = toneRmsThroughChannel (0, 0.0f);
+    const double ch3 = toneRmsThroughChannel (2, 0.0f);
+    const double ch7 = toneRmsThroughChannel (6, 0.0f);
+    std::printf ("  9 kHz tone rms: ch1 %.3f (-8 st %.3f), ch3 %.3f, ch7 %.3f\n", ch1, ch1Down, ch3, ch7);
+    CHECK (ch7 > ch3);           // unfiltered is brightest
+    CHECK (ch1Down > 0.1);
+    CHECK (ch1 > 0.1);
 }
 
 void testMidiClockSync()
@@ -396,6 +528,10 @@ int main()
         { "sequencer timing", testSequencerTiming },
         { "recording quantises", testRecordingQuantises },
         { "song mode", testSongMode },
+        { "subsong and trigger", testSubsongAndTrigger },
+        { "note repeat and erase", testNoteRepeatAndErase },
+        { "channel assign and loop", testChannelAssignAndLoop },
+        { "tracking filter", testTrackingFilter },
         { "midi clock sync", testMidiClockSync },
         { "retrigger cuts channel", testRetriggerCutsSameChannel },
         { "performance", testPerformance },

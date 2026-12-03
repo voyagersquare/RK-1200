@@ -36,45 +36,60 @@ std::vector<int16_t> decodePcm (const juce::String& text)
 
 namespace ProjectIO
 {
-juce::Result save (const juce::File& file, const ProjectState& state, const SequenceStore& store)
+juce::Result save (const juce::File& file, const ProjectState& state, const SequenceStore& store, int parts)
 {
     juce::XmlElement root ("RK1200Project");
-    root.setAttribute ("version", 1);
+    root.setAttribute ("version", 2);
+    root.setAttribute ("sounds", (parts & Sounds) != 0);
+    root.setAttribute ("sequences", (parts & Sequences) != 0);
+
     root.setAttribute ("tempo", state.tempo);
     root.setAttribute ("masterVolume", state.masterVolume);
     root.setAttribute ("metronomeVolume", state.metronomeVolume);
     root.setAttribute ("metronome", state.metronome);
+    root.setAttribute ("metronomeTicks", state.metronomeTicks);
+    root.setAttribute ("dynamicButtons", state.dynamicButtons);
+    root.setAttribute ("inputFilter", state.inputFilter);
+    root.setAttribute ("inputGainDb", state.inputGainDb);
+    root.setAttribute ("sampleSeconds", state.sampleSeconds);
 
-    auto* pads = root.createNewChildElement ("Pads");
-    for (int i = 0; i < kNumPads; ++i)
+    if ((parts & Sounds) != 0)
     {
-        const auto& p = state.pads[(size_t) i];
-        auto* e = pads->createNewChildElement ("Pad");
-        e->setAttribute ("index", i);
-        e->setAttribute ("tune", p.params.tune);
-        e->setAttribute ("decay", p.params.decay);
-        e->setAttribute ("level", p.params.level);
-        e->setAttribute ("dynamic", p.params.velocitySensitive);
-        e->setAttribute ("start", (int) p.params.start);
-        e->setAttribute ("end", (int) p.params.end);
-        if (p.sample != nullptr)
+        auto* pads = root.createNewChildElement ("Pads");
+        for (int i = 0; i < kNumPads; ++i)
         {
-            e->setAttribute ("name", juce::String (p.sample->name));
-            e->addTextElement (encodePcm (*p.sample));
+            const auto& p = state.pads[(size_t) i];
+            auto* e = pads->createNewChildElement ("Pad");
+            e->setAttribute ("index", i);
+            e->setAttribute ("tune", p.params.tune);
+            e->setAttribute ("decay", p.params.decay);
+            e->setAttribute ("level", p.params.level);
+            e->setAttribute ("dynamic", p.params.velocitySensitive);
+            e->setAttribute ("start", (int) p.params.start);
+            e->setAttribute ("end", (int) p.params.end);
+            e->setAttribute ("loop", p.params.loop);
+            e->setAttribute ("loopStart", (int) p.params.loopStart);
+            e->setAttribute ("channel", p.params.channel);
+            if (p.sample != nullptr)
+            {
+                e->setAttribute ("name", juce::String (p.sample->name));
+                e->addTextElement (encodePcm (*p.sample));
+            }
+        }
+
+        auto* channels = root.createNewChildElement ("Channels");
+        for (int i = 0; i < kNumChannels; ++i)
+        {
+            const auto& c = state.channels[(size_t) i];
+            auto* e = channels->createNewChildElement ("Channel");
+            e->setAttribute ("index", i);
+            e->setAttribute ("volume", c.volume);
+            e->setAttribute ("pan", c.pan);
+            e->setAttribute ("mute", c.mute);
         }
     }
 
-    auto* channels = root.createNewChildElement ("Channels");
-    for (int i = 0; i < kNumChannels; ++i)
-    {
-        const auto& c = state.channels[(size_t) i];
-        auto* e = channels->createNewChildElement ("Channel");
-        e->setAttribute ("index", i);
-        e->setAttribute ("volume", c.volume);
-        e->setAttribute ("pan", c.pan);
-        e->setAttribute ("mute", c.mute);
-    }
-
+    if ((parts & Sequences) != 0)
     {
         ScopedSpinLock sl (store.lock);
         auto* segs = root.createNewChildElement ("Segments");
@@ -97,15 +112,45 @@ juce::Result save (const juce::File& file, const ProjectState& state, const Sequ
             for (int k = 0; k < s.numEvents; ++k)
             {
                 const auto& ev = s.events[(size_t) k];
-                events << ev.tick << ',' << (int) ev.pad << ',' << (int) ev.velocity << ';';
+                events << ev.tick << ',' << (int) ev.pad << ',' << (int) ev.velocity;
+                if (ev.tune != kPadTune || (ev.flags & NoteEvent::fixedLevel) != 0)
+                    events << ',' << (int) ev.tune << ',' << (int) (ev.flags & NoteEvent::fixedLevel);
+                events << ';';
             }
             e->addTextElement (events);
         }
 
-        juce::String song;
-        for (int i = 0; i < store.songLength; ++i)
-            song << (int) store.song[(size_t) i].segment << ':' << (int) store.song[(size_t) i].repeats << ';';
-        root.createNewChildElement ("Song")->addTextElement (song);
+        auto* songs = root.createNewChildElement ("Songs");
+        for (int i = 0; i < kNumSongs; ++i)
+        {
+            const auto& song = store.songs[(size_t) i];
+            if (song.isEmpty())
+                continue;
+            auto* e = songs->createNewChildElement ("Song");
+            e->setAttribute ("index", i);
+            e->setAttribute ("firstStep", song.firstStep);
+            juce::String steps;
+            for (int k = 0; k < song.length; ++k)
+            {
+                const auto& st = song.steps[(size_t) k];
+                steps << (int) st.type << ':' << (int) st.value << ':' << (int) st.value2 << ';';
+            }
+            e->addTextElement (steps);
+        }
+
+        auto* mixes = root.createNewChildElement ("Mixes");
+        for (int i = 0; i < kNumMixes; ++i)
+        {
+            const auto& mix = store.mixes[(size_t) i];
+            if (! mix.defined)
+                continue;
+            juce::StringArray v;
+            for (auto x : mix.volume)
+                v.add (juce::String (x, 4));
+            auto* e = mixes->createNewChildElement ("Mix");
+            e->setAttribute ("index", i);
+            e->setAttribute ("volumes", v.joinIntoString (","));
+        }
     }
 
     if (! root.writeTo (file))
@@ -113,17 +158,28 @@ juce::Result save (const juce::File& file, const ProjectState& state, const Sequ
     return juce::Result::ok();
 }
 
-juce::Result load (const juce::File& file, ProjectState& state, SequenceStore& store)
+juce::Result load (const juce::File& file, LoadedFile& out)
 {
     auto root = juce::XmlDocument::parse (file);
     if (root == nullptr || ! root->hasTagName ("RK1200Project"))
-        return juce::Result::fail (file.getFileName() + " is not an RK-1200 project.");
+        return juce::Result::fail (file.getFileName() + " is not an RK-1200 file.");
 
-    ProjectState loaded;
-    loaded.tempo = juce::jlimit (kMinTempo, kMaxTempo, root->getDoubleAttribute ("tempo", 90.0));
-    loaded.masterVolume = (float) root->getDoubleAttribute ("masterVolume", 0.8);
-    loaded.metronomeVolume = (float) root->getDoubleAttribute ("metronomeVolume", 0.5);
-    loaded.metronome = root->getBoolAttribute ("metronome", false);
+    const int version = root->getIntAttribute ("version", 1);
+    out.name = file.getFileNameWithoutExtension().toUpperCase().toStdString();
+    out.hasSounds = root->getChildByName ("Pads") != nullptr;
+    out.hasSequences = root->getChildByName ("Segments") != nullptr || root->getChildByName ("Songs") != nullptr
+                       || root->getChildByName ("Song") != nullptr;
+
+    auto& st = out.state;
+    st.tempo = juce::jlimit (kMinTempo, kMaxTempo, root->getDoubleAttribute ("tempo", 90.0));
+    st.masterVolume = (float) root->getDoubleAttribute ("masterVolume", 0.8);
+    st.metronomeVolume = (float) root->getDoubleAttribute ("metronomeVolume", 0.5);
+    st.metronome = root->getBoolAttribute ("metronome", false);
+    st.metronomeTicks = juce::jlimit (1, kPpqn * 4, root->getIntAttribute ("metronomeTicks", kPpqn));
+    st.dynamicButtons = root->getBoolAttribute ("dynamicButtons", false);
+    st.inputFilter = root->getBoolAttribute ("inputFilter", true);
+    st.inputGainDb = (float) juce::jlimit (-12.0, 12.0, root->getDoubleAttribute ("inputGainDb", 0.0));
+    st.sampleSeconds = (float) juce::jlimit (0.1, kMaxSampleSeconds, root->getDoubleAttribute ("sampleSeconds", kMaxSampleSeconds));
 
     if (auto* pads = root->getChildByName ("Pads"))
     {
@@ -132,13 +188,16 @@ juce::Result load (const juce::File& file, ProjectState& state, SequenceStore& s
             const int i = e->getIntAttribute ("index", -1);
             if (i < 0 || i >= kNumPads)
                 continue;
-            auto& p = loaded.pads[(size_t) i];
+            auto& p = st.pads[(size_t) i];
             p.params.tune = juce::jlimit (kMinTune, kMaxTune, (float) e->getDoubleAttribute ("tune", 0.0));
             p.params.decay = juce::jlimit (0, kMaxDecay, e->getIntAttribute ("decay", kMaxDecay));
             p.params.level = juce::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("level", 1.0));
             p.params.velocitySensitive = e->getBoolAttribute ("dynamic", true);
             p.params.start = (uint32_t) juce::jmax (0, e->getIntAttribute ("start", 0));
             p.params.end = (uint32_t) juce::jmax (0, e->getIntAttribute ("end", 0));
+            p.params.loop = e->getBoolAttribute ("loop", false);
+            p.params.loopStart = (uint32_t) juce::jmax (0, e->getIntAttribute ("loopStart", 0));
+            p.params.channel = juce::jlimit (-1, kNumChannels - 1, e->getIntAttribute ("channel", -1));
 
             const auto text = e->getAllSubText().trim();
             if (text.isNotEmpty())
@@ -158,65 +217,104 @@ juce::Result load (const juce::File& file, ProjectState& state, SequenceStore& s
             const int i = e->getIntAttribute ("index", -1);
             if (i < 0 || i >= kNumChannels)
                 continue;
-            auto& c = loaded.channels[(size_t) i];
+            auto& c = st.channels[(size_t) i];
             c.volume = juce::jlimit (0.0f, 1.0f, (float) e->getDoubleAttribute ("volume", 0.8));
             c.pan = juce::jlimit (-1.0f, 1.0f, (float) e->getDoubleAttribute ("pan", 0.0));
             c.mute = e->getBoolAttribute ("mute", false);
         }
     }
 
-    // Build the sequence data off to the side, then swap it in under the lock.
-    auto fresh = SequenceStore::create();
+    auto& seq = *out.sequences;
     if (auto* segs = root->getChildByName ("Segments"))
     {
         for (auto* e : segs->getChildWithTagNameIterator ("Segment"))
         {
+            // Version 1 numbered segments from 1 in the interface but stored 0-based: unchanged.
             const int i = e->getIntAttribute ("index", -1);
             if (i < 0 || i >= kNumSegments)
                 continue;
-            auto& s = fresh->segments[(size_t) i];
+            auto& s = seq.segments[(size_t) i];
             s.bars = juce::jlimit (1, kMaxBars, e->getIntAttribute ("bars", 2));
             s.beatsPerBar = juce::jlimit (1, 16, e->getIntAttribute ("beats", 4));
             s.swing = juce::jlimit (50, 75, e->getIntAttribute ("swing", 50));
-            s.quantize = (Quantize) juce::jlimit (0, (int) Quantize::ThirtySecondTriplet,
-                                                  e->getIntAttribute ("quantize", (int) Quantize::Sixteenth));
+            s.quantize = (Quantize) juce::jlimit (0, kNumQuantize - 1, e->getIntAttribute ("quantize", (int) Quantize::Sixteenth));
 
             for (const auto& token : juce::StringArray::fromTokens (e->getAllSubText(), ";", ""))
             {
                 const auto parts = juce::StringArray::fromTokens (token, ",", "");
-                if (parts.size() != 3)
+                if (parts.size() != 3 && parts.size() != 5)
                     continue;
                 NoteEvent ev;
                 ev.tick = parts[0].getIntValue();
                 ev.pad = (uint8_t) juce::jlimit (0, kNumPads - 1, parts[1].getIntValue());
                 ev.velocity = (uint8_t) juce::jlimit (1, 127, parts[2].getIntValue());
+                if (parts.size() == 5)
+                {
+                    ev.tune = (int8_t) juce::jlimit (-128, 127, parts[3].getIntValue());
+                    ev.flags = parts[4].getIntValue() != 0 ? NoteEvent::fixedLevel : 0;
+                }
                 if (ev.tick >= 0 && ev.tick < s.lengthTicks())
                     s.insert (ev);
             }
         }
     }
 
-    if (auto* song = root->getChildByName ("Song"))
+    if (auto* songs = root->getChildByName ("Songs"))
     {
-        for (const auto& token : juce::StringArray::fromTokens (song->getAllSubText(), ";", ""))
+        for (auto* e : songs->getChildWithTagNameIterator ("Song"))
+        {
+            const int i = e->getIntAttribute ("index", -1);
+            if (i < 0 || i >= kNumSongs)
+                continue;
+            auto& song = seq.songs[(size_t) i];
+            for (const auto& token : juce::StringArray::fromTokens (e->getAllSubText(), ";", ""))
+            {
+                const auto parts = juce::StringArray::fromTokens (token, ":", "");
+                if (parts.size() != 3)
+                    continue;
+                SongStep step;
+                step.type = (SongStep::Type) juce::jlimit (0, (int) SongStep::Type::MixChange, parts[0].getIntValue());
+                step.value = (uint8_t) juce::jlimit (0, 255, parts[1].getIntValue());
+                step.value2 = (uint16_t) juce::jlimit (0, 65535, parts[2].getIntValue());
+                song.insert (song.length, step);
+            }
+            song.firstStep = juce::jlimit (0, juce::jmax (0, song.length - 1), e->getIntAttribute ("firstStep", 0));
+        }
+    }
+    else if (auto* old = root->getChildByName ("Song"); old != nullptr && version < 2)
+    {
+        // Version 1: "segment:repeats;" for a single song.
+        auto& song = seq.songs[0];
+        for (const auto& token : juce::StringArray::fromTokens (old->getAllSubText(), ";", ""))
         {
             const auto parts = juce::StringArray::fromTokens (token, ":", "");
-            if (parts.size() != 2 || fresh->songLength >= kMaxSongSteps)
+            if (parts.size() != 2)
                 continue;
-            auto& step = fresh->song[(size_t) fresh->songLength++];
-            step.segment = (uint8_t) juce::jlimit (0, kNumSegments - 1, parts[0].getIntValue());
-            step.repeats = (uint8_t) juce::jlimit (1, 99, parts[1].getIntValue());
+            const int segIndex = juce::jlimit (0, kNumSegments - 1, parts[0].getIntValue());
+            const int reps = juce::jlimit (1, 99, parts[1].getIntValue());
+            if (reps > 1)
+                song.insert (song.length, { SongStep::Type::RepeatStart, (uint8_t) reps, 0 });
+            song.insert (song.length, SongStep::segment (segIndex));
+            if (reps > 1)
+                song.insert (song.length, { SongStep::Type::RepeatEnd, 0, 0 });
         }
     }
 
+    if (auto* mixes = root->getChildByName ("Mixes"))
     {
-        ScopedSpinLock sl (store.lock);
-        store.segments = fresh->segments;
-        store.song = fresh->song;
-        store.songLength = fresh->songLength;
+        for (auto* e : mixes->getChildWithTagNameIterator ("Mix"))
+        {
+            const int i = e->getIntAttribute ("index", -1);
+            if (i < 0 || i >= kNumMixes)
+                continue;
+            const auto v = juce::StringArray::fromTokens (e->getStringAttribute ("volumes"), ",", "");
+            auto& mix = seq.mixes[(size_t) i];
+            for (int ch = 0; ch < kNumChannels && ch < v.size(); ++ch)
+                mix.volume[(size_t) ch] = juce::jlimit (0.0f, 1.0f, v[ch].getFloatValue());
+            mix.defined = true;
+        }
     }
 
-    state = std::move (loaded);
     return juce::Result::ok();
 }
 

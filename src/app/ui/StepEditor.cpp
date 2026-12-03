@@ -83,7 +83,7 @@ void StepEditor::paint (juce::Graphics& g)
     const float rh = area.getHeight() / (float) kPadsPerBank;
     const int bank = ctl.currentBank();
 
-    segLabel.setText ("SEGMENT " + juce::String (ctl.currentSegment() + 1).paddedLeft ('0', 2) + "   "
+    segLabel.setText ("SEGMENT " + juce::String (ctl.currentSegment()).paddedLeft ('0', 2) + "   "
                           + juce::String (snap.bars) + " BAR" + (snap.bars > 1 ? "S" : "") + "   "
                           + juce::String (snap.beats) + "/4   GRID " + juce::String (snap.grid) + " TICKS",
                       juce::dontSendNotification);

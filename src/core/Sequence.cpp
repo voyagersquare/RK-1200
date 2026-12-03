@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace rk
 {
@@ -122,6 +123,54 @@ int Segment::swungTick (int tick) const noexcept
 
     const int offset = (int) std::lround (pair * (swing / 100.0) - grid);
     return tick + offset;
+}
+
+void Segment::reset() noexcept
+{
+    bars = 2;
+    beatsPerBar = 4;
+    swing = 50;
+    quantize = Quantize::Sixteenth;
+    numEvents = 0;
+}
+
+std::string describe (const SongStep& step)
+{
+    char buf[24] {};
+    switch (step.type)
+    {
+        case SongStep::Type::Segment:     std::snprintf (buf, sizeof (buf), "SEG %02d", step.value); break;
+        case SongStep::Type::RepeatStart: std::snprintf (buf, sizeof (buf), "REPEAT X%d", step.value); break;
+        case SongStep::Type::RepeatEnd:   std::snprintf (buf, sizeof (buf), "END REPEAT"); break;
+        case SongStep::Type::Subsong:     std::snprintf (buf, sizeof (buf), "SUBSONG %02d", step.value); break;
+        case SongStep::Type::End:         std::snprintf (buf, sizeof (buf), step.value ? "END+LOOP" : "END"); break;
+        case SongStep::Type::Trigger:     std::snprintf (buf, sizeof (buf), "TRIGGER"); break;
+        case SongStep::Type::TempoChange: std::snprintf (buf, sizeof (buf), "TEMPO %.1f", step.value2 / 10.0); break;
+        case SongStep::Type::MixChange:   std::snprintf (buf, sizeof (buf), "MIX %d", step.value + 1); break;
+    }
+    return buf;
+}
+
+bool Song::insert (int at, const SongStep& s) noexcept
+{
+    if (length >= kMaxSongSteps)
+        return false;
+    at = std::clamp (at, 0, length);
+    for (int i = length; i > at; --i)
+        steps[(size_t) i] = steps[(size_t) i - 1];
+    steps[(size_t) at] = s;
+    ++length;
+    return true;
+}
+
+void Song::remove (int at) noexcept
+{
+    if (at < 0 || at >= length)
+        return;
+    for (int i = at; i < length - 1; ++i)
+        steps[(size_t) i] = steps[(size_t) i + 1];
+    --length;
+    firstStep = std::min (firstStep, std::max (0, length - 1));
 }
 
 } // namespace rk

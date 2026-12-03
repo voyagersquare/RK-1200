@@ -208,6 +208,7 @@ public:
         {
             deviceState = settings->getXmlValue ("audioDevice");
             host->midiBaseNote = settings->getIntValue ("midiBaseNote", 36);
+            host->midiChannel = settings->getIntValue ("midiChannel", 0);
         }
         host->start (deviceState.get());
 
@@ -226,6 +227,7 @@ public:
             if (auto state = host->deviceManager().createStateXml())
                 settings->setValue ("audioDevice", state.get());
             settings->setValue ("midiBaseNote", host->midiBaseNote.load());
+            settings->setValue ("midiChannel", host->midiChannel.load());
         }
         window.reset();
         controller.reset();

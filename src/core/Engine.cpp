@@ -12,21 +12,23 @@ namespace
     recordings of the hardware; see docs/ARCHITECTURE.md. */
 struct ChannelFilterSpec
 {
-    enum class Kind { Dynamic, Fixed, Open } kind;
-    float cutoffHz;     ///< Fixed cutoff, or fully-open cutoff for Dynamic.
-    float closedHz;     ///< Dynamic only: cutoff when the envelope has decayed.
+    enum class Kind { Tracking, Fixed, Open } kind;
+    float cutoffHz;  ///< Fixed cutoff, or the cutoff at 0 semitones for Tracking.
     float resonance;
 };
 
+/** Channels 1–2: the filter follows the playback clock (pitch), so the images of the
+    zero-order-hold output move with the sound and are removed at any tuning.
+    Channels 3–6: fixed low-pass. Channels 7–8: unfiltered. */
 constexpr std::array<ChannelFilterSpec, kNumChannels> kChannelFilters { {
-    { ChannelFilterSpec::Kind::Dynamic, 13000.0f, 600.0f, 0.25f },
-    { ChannelFilterSpec::Kind::Dynamic, 13000.0f, 600.0f, 0.25f },
-    { ChannelFilterSpec::Kind::Fixed,   10000.0f, 0.0f,   0.15f },
-    { ChannelFilterSpec::Kind::Fixed,   10000.0f, 0.0f,   0.15f },
-    { ChannelFilterSpec::Kind::Fixed,   10000.0f, 0.0f,   0.15f },
-    { ChannelFilterSpec::Kind::Fixed,   10000.0f, 0.0f,   0.15f },
-    { ChannelFilterSpec::Kind::Open,    20000.0f, 0.0f,   0.0f },
-    { ChannelFilterSpec::Kind::Open,    20000.0f, 0.0f,   0.0f },
+    { ChannelFilterSpec::Kind::Tracking, 12200.0f, 0.2f },
+    { ChannelFilterSpec::Kind::Tracking, 12200.0f, 0.2f },
+    { ChannelFilterSpec::Kind::Fixed,    10000.0f, 0.15f },
+    { ChannelFilterSpec::Kind::Fixed,    10000.0f, 0.15f },
+    { ChannelFilterSpec::Kind::Fixed,    10000.0f, 0.15f },
+    { ChannelFilterSpec::Kind::Fixed,    10000.0f, 0.15f },
+    { ChannelFilterSpec::Kind::Open,     20000.0f, 0.0f },
+    { ChannelFilterSpec::Kind::Open,     20000.0f, 0.0f },
 } };
 
 double decaySeconds (int decay) noexcept
@@ -74,6 +76,8 @@ bool Engine::postFromMidi (const Command& c) noexcept
 }
 
 // ---------------------------------------------------------------------------
+// Commands
+// ---------------------------------------------------------------------------
 
 void Engine::handle (const Command& c) noexcept
 {
@@ -84,15 +88,21 @@ void Engine::handle (const Command& c) noexcept
         case T::TriggerPad:
             if (c.index >= 0 && c.index < kNumPads)
             {
-                triggerPad (c.index, c.velocity);
-                if (c.live && recording && playing)
-                    recordHit (c.index, c.velocity);
+                triggerPad (c.index, c.velocity, c.tune, c.fixedLevel);
+                if (c.live && recording && playing && ! waitingForTrigger)
+                    recordHit (c.index, c.velocity, c.tune, c.fixedLevel, tickPos, false);
             }
             break;
 
         case T::SetPadParams:
             if (c.index >= 0 && c.index < kNumPads)
+            {
+                // A changed channel assignment must not leave the old voice reading this pad.
+                const int oldCh = channelFor (c.index, pads[(size_t) c.index]);
                 pads[(size_t) c.index] = c.pad;
+                if (oldCh != channelFor (c.index, c.pad) && voices[(size_t) oldCh].pad == c.index)
+                    voices[(size_t) oldCh].active = false;
+            }
             break;
 
         case T::SetChannel:
@@ -103,9 +113,9 @@ void Engine::handle (const Command& c) noexcept
         case T::SetSample:
             if (c.index >= 0 && c.index < kNumPads)
             {
-                auto& v = voices[(size_t) padChannel (c.index)];
-                if (v.active && v.pad == c.index)
-                    v.active = false;
+                for (auto& v : voices)
+                    if (v.active && v.pad == c.index)
+                        v.active = false;
                 samples[(size_t) c.index] = c.sample;
             }
             break;
@@ -122,9 +132,14 @@ void Engine::handle (const Command& c) noexcept
 
         case T::SetRecord:   recording = c.value != 0.0f; break;
         case T::SetTempo:    tempo = std::clamp ((double) c.value, kMinTempo, kMaxTempo); break;
-        case T::SetMetronome: metronome = c.value != 0.0f; break;
         case T::SetMasterVolume: masterVolume = std::clamp (c.value, 0.0f, 2.0f); break;
         case T::SetMetronomeVolume: metronomeVolume = std::clamp (c.value, 0.0f, 1.0f); break;
+
+        case T::SetMetronome:
+            metronome = c.value != 0.0f;
+            if (c.index > 0)
+                metronomeTicks = c.index;
+            break;
 
         case T::SelectSegment:
             selectedSegment = std::clamp (c.index, 0, kNumSegments - 1);
@@ -137,6 +152,12 @@ void Engine::handle (const Command& c) noexcept
                     tickPos = std::fmod (tickPos, len);
                 }
             }
+            break;
+
+        case T::SelectSong:
+            selectedSong = std::clamp (c.index, 0, kNumSongs - 1);
+            if (! playing)
+                song = selectedSong;
             break;
 
         case T::SetPlayMode:
@@ -154,6 +175,33 @@ void Engine::handle (const Command& c) noexcept
         case T::AllSoundOff:
             for (auto& v : voices)
                 v.active = false;
+            break;
+
+        case T::NoteRepeat:
+            repeatPad = c.index >= 0 && c.index < kNumPads ? c.index : -1;
+            repeatVelocity = c.velocity;
+            repeatTune = c.tune;
+            repeatFixedLevel = c.fixedLevel;
+            repeatClock = 0.0;
+            break;
+
+        case T::EraseHold:
+            erasePad = c.index >= 0 && c.index < kNumPads ? c.index : -1;
+            break;
+
+        case T::SongContinue:
+            if (waitingForTrigger)
+            {
+                // The Trigger step has been passed: load whatever follows it.
+                waitingForTrigger = false;
+                tickPos = 0.0;
+                ScopedSpinLock sl (store->lock);
+                const auto r = enterSongStep();
+                if (r == StepResult::Wait)
+                    waitingForTrigger = true;
+                else if (r == StepResult::End)
+                    playing = false;
+            }
             break;
 
         case T::MidiClock:
@@ -194,7 +242,11 @@ void Engine::handle (const Command& c) noexcept
     }
 }
 
-void Engine::triggerPad (int pad, int velocity) noexcept
+// ---------------------------------------------------------------------------
+// Voices
+// ---------------------------------------------------------------------------
+
+void Engine::triggerPad (int pad, int velocity, float tuneOverride, bool fixedLevel) noexcept
 {
     state.padHits[(size_t) pad].fetch_add (1, std::memory_order_relaxed);
 
@@ -209,30 +261,38 @@ void Engine::triggerPad (int pad, int velocity) noexcept
     if (start >= end)
         return;
 
-    auto& v = voices[(size_t) padChannel (pad)]; // one voice per output: retrigger cuts
+    const float tune = std::clamp (tuneOverride > kUsePadTune ? tuneOverride : p.tune, kMinTune, kMaxTune);
+    const int ch = channelFor (pad, p);
+
+    auto& v = voices[(size_t) ch]; // one voice per output: retrigger cuts
     v.sample = sample;
     v.pad = pad;
     v.pos = start;
     v.end = end;
-    v.increment = kNativeSampleRate * std::pow (2.0, std::clamp (p.tune, kMinTune, kMaxTune) / 12.0) / internalRate;
+    v.loop = p.loop && p.loopStart < end;
+    v.loopStart = std::max (start, p.loopStart);
+    v.increment = kNativeSampleRate * std::pow (2.0, tune / 12.0) / internalRate;
 
     const float vel = std::clamp (velocity, 1, 127) / 127.0f;
-    v.gain = p.level * (p.velocitySensitive ? vel : 1.0f);
+    v.gain = p.level * (p.velocitySensitive || fixedLevel ? vel : 1.0f);
     v.env = 1.0f;
     v.envCoef = p.decay >= kMaxDecay ? 1.0f
                                      : (float) std::exp (-1.0 / (decaySeconds (p.decay) * internalRate));
     v.active = true;
+
+    const auto& spec = kChannelFilters[(size_t) ch];
+    if (spec.kind == ChannelFilterSpec::Kind::Tracking)
+        ladders[(size_t) ch].setCutoff (spec.cutoffHz * std::pow (2.0f, tune / 12.0f));
 }
 
-void Engine::recordHit (int pad, int velocity) noexcept
+void Engine::recordHit (int pad, int velocity, float tune, bool fixedLevel, double atTick, bool alreadyScanned) noexcept
 {
     auto& seg = activeSegment();
     const int len = seg.lengthTicks();
     const int grid = quantizeTicks (seg.quantize);
 
-    const double raw = tickPos;
-    int q = grid > 0 ? (int) std::lround (raw / grid) * grid : (int) std::floor (raw);
-    bool ahead = q > raw;
+    int q = grid > 0 ? (int) std::lround (atTick / grid) * grid : (int) std::floor (atTick);
+    bool ahead = q > atTick;
     if (q >= len)
     {
         q -= len;
@@ -243,50 +303,164 @@ void Engine::recordHit (int pad, int velocity) noexcept
     e.tick = q;
     e.pad = (uint8_t) pad;
     e.velocity = (uint8_t) std::clamp (velocity, 1, 127);
-    e.skipOnce = ahead ? 1 : 0; // the live hit already sounded; don't double it this pass
+    e.flags = (uint8_t) ((ahead && ! alreadyScanned ? NoteEvent::skipOnce : 0) | (fixedLevel ? NoteEvent::fixedLevel : 0));
+    e.tune = tune > kUsePadTune ? (int8_t) std::clamp ((int) std::lround (tune * 10.0f), -127, 127) : kPadTune;
 
     ScopedSpinLock sl (store->lock);
     seg.insert (e);
 }
+
+// ---------------------------------------------------------------------------
+// Transport and songs
+// ---------------------------------------------------------------------------
 
 Segment& Engine::activeSegment() noexcept
 {
     return store->segments[(size_t) playingSegment];
 }
 
+void Engine::applyMix (int mix) noexcept
+{
+    if (mix < 0 || mix >= kNumMixes || ! store->mixes[(size_t) mix].defined)
+        return;
+    for (int ch = 0; ch < kNumChannels; ++ch)
+        channels[(size_t) ch].volume = store->mixes[(size_t) mix].volume[(size_t) ch];
+    state.currentMix.store (mix, std::memory_order_relaxed);
+    state.mixChanges.fetch_add (1, std::memory_order_release);
+}
+
+Engine::StepResult Engine::enterSongStep() noexcept
+{
+    for (int guard = 0; guard < 1024; ++guard)
+    {
+        const auto& s = store->songs[(size_t) song];
+
+        if (songStep >= s.length)
+        {
+            if (callDepth > 0)
+            {
+                const auto frame = calls[(size_t) --callDepth];
+                while (numRepeats > 0 && repeats[(size_t) numRepeats - 1].depth > callDepth)
+                    --numRepeats;
+                song = frame.song;
+                songStep = frame.step + 1;
+                continue;
+            }
+            return StepResult::End;
+        }
+
+        const auto& step = s.steps[(size_t) songStep];
+        switch (step.type)
+        {
+            case SongStep::Type::Segment:
+                playingSegment = std::clamp<int> (step.value, 0, kNumSegments - 1);
+                return StepResult::Play;
+
+            case SongStep::Type::RepeatStart:
+                if (numRepeats < (int) repeats.size())
+                    repeats[(size_t) numRepeats++] = { songStep, std::max (1, (int) step.value) - 1, callDepth };
+                ++songStep;
+                break;
+
+            case SongStep::Type::RepeatEnd:
+                if (numRepeats > 0 && repeats[(size_t) numRepeats - 1].depth == callDepth)
+                {
+                    auto& r = repeats[(size_t) numRepeats - 1];
+                    if (r.remaining > 0)
+                    {
+                        --r.remaining;
+                        songStep = r.start + 1;
+                        break;
+                    }
+                    --numRepeats;
+                }
+                ++songStep;
+                break;
+
+            case SongStep::Type::Subsong:
+                if (callDepth < kMaxSubsongDepth && step.value != song)
+                {
+                    calls[(size_t) callDepth++] = { song, songStep };
+                    song = std::clamp<int> (step.value, 0, kNumSongs - 1);
+                    songStep = std::clamp (store->songs[(size_t) song].firstStep, 0, kMaxSongSteps - 1);
+                }
+                else
+                {
+                    ++songStep;
+                }
+                break;
+
+            case SongStep::Type::End:
+                if (step.value == 0)
+                    return StepResult::End;
+                numRepeats = 0;
+                callDepth = 0;
+                song = selectedSong;
+                songStep = std::clamp (store->songs[(size_t) song].firstStep, 0, kMaxSongSteps - 1);
+                break;
+
+            case SongStep::Type::Trigger:
+                ++songStep;
+                return StepResult::Wait;
+
+            case SongStep::Type::TempoChange:
+                if (step.value2 > 0)
+                    tempo = std::clamp (step.value2 / 10.0, kMinTempo, kMaxTempo);
+                ++songStep;
+                break;
+
+            case SongStep::Type::MixChange:
+                applyMix (step.value);
+                ++songStep;
+                break;
+        }
+    }
+    return StepResult::End; // nothing playable (e.g. an endless loop of commands)
+}
+
 void Engine::startTransport() noexcept
 {
     playing = true;
+    waitingForTrigger = false;
     tickPos = 0.0;
-    songRepeat = 0;
 
     if (playMode == PlayMode::Song)
     {
-        songStep = 0;
-        const int n = store->songLength;
-        if (n <= 0)
+        ScopedSpinLock sl (store->lock);
+        song = selectedSong;
+        numRepeats = 0;
+        callDepth = 0;
+        songStep = std::clamp (store->songs[(size_t) song].firstStep, 0, kMaxSongSteps - 1);
+
+        for (;;)
         {
-            playing = false;
+            const auto r = enterSongStep();
+            if (r == StepResult::End)
+            {
+                playing = false;
+                return;
+            }
+            if (r == StepResult::Play)
+                return;
+            waitingForTrigger = true; // a Trigger step before the first segment
             return;
         }
-        playingSegment = store->song[0].segment;
     }
-    else
-    {
-        playingSegment = selectedSegment;
-    }
+
+    playingSegment = selectedSegment;
 }
 
 void Engine::stopTransport() noexcept
 {
     playing = false;
+    waitingForTrigger = false;
     tickPos = 0.0;
     pendingClockTicks = 0;
 
     ScopedSpinLock sl (store->lock);
     for (auto& seg : store->segments)
         for (int i = 0; i < seg.numEvents; ++i)
-            seg.events[(size_t) i].skipOnce = 0;
+            seg.events[(size_t) i].flags &= (uint8_t) ~NoteEvent::skipOnce;
 }
 
 bool Engine::advanceToNextSegment() noexcept
@@ -297,67 +471,103 @@ bool Engine::advanceToNextSegment() noexcept
         return true;
     }
 
-    const int n = store->songLength;
-    if (n <= 0)
-        return false;
-
-    if (++songRepeat < std::max<int> (1, store->song[(size_t) songStep].repeats))
-        return true;
-
-    songRepeat = 0;
-    if (++songStep >= n)
-    {
-        songStep = 0;
-        return false; // end of song
-    }
-
-    playingSegment = store->song[(size_t) songStep].segment;
-    return true;
+    ++songStep;
+    const auto r = enterSongStep();
+    if (r == StepResult::Wait)
+        waitingForTrigger = true;
+    return r != StepResult::End;
 }
 
-void Engine::addTrigger (double frame, int pad, int velocity) noexcept
+// ---------------------------------------------------------------------------
+// Scheduling
+// ---------------------------------------------------------------------------
+
+void Engine::addTrigger (double frame, int pad, int velocity, float tune, bool fixedLevel) noexcept
 {
     if (numTriggers < (int) triggers.size())
-        triggers[(size_t) numTriggers++] = { frame, pad, velocity };
+        triggers[(size_t) numTriggers++] = { frame, pad, velocity, tune, fixedLevel };
+}
+
+int Engine::repeatGrid() noexcept
+{
+    const int q = quantizeTicks (activeSegment().quantize);
+    return q > 0 ? q : kPpqn / 4;
 }
 
 void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
 {
     numTriggers = 0;
-    if (! playing || ticksPerFrame <= 0.0)
+    if (ticksPerFrame <= 0.0)
         return;
 
     ScopedSpinLock sl (store->lock);
+
+    // Note repeat while stopped (or waiting): a free-running clock at the current tempo.
+    if ((! playing || waitingForTrigger) && repeatPad >= 0)
+    {
+        const int grid = repeatGrid();
+        const double t0 = repeatClock, t1 = repeatClock + ticksPerFrame * numFrames;
+        for (auto t = (int) std::ceil (t0 / grid) * grid; t < t1; t += grid)
+            addTrigger ((t - t0) / ticksPerFrame, repeatPad, repeatVelocity, repeatTune, repeatFixedLevel);
+        repeatClock = std::fmod (t1, (double) grid * 1024.0);
+    }
+
+    if (! playing || waitingForTrigger)
+        return;
 
     double remaining = ticksPerFrame * numFrames;
     double framePos = 0.0;
     int guard = 0;
 
-    while (remaining > 1.0e-9 && playing && ++guard < 64)
+    while (remaining > 1.0e-9 && playing && ! waitingForTrigger && ++guard < 64)
     {
         auto& seg = activeSegment();
         const double len = seg.lengthTicks();
         const double t0 = tickPos;
         const double t1 = std::min (len, t0 + remaining);
 
+        int write = 0;
         for (int i = 0; i < seg.numEvents; ++i)
         {
-            auto& e = seg.events[(size_t) i];
+            auto e = seg.events[(size_t) i];
             const double st = std::min (seg.swungTick (e.tick), (int) len - 1);
-            if (st >= t0 && st < t1)
+            const bool inRange = st >= t0 && st < t1;
+
+            if (inRange && e.pad == erasePad)
+                continue; // Erase held: drop the hit as the playhead passes it
+
+            if (inRange)
             {
-                if (e.skipOnce)
+                if ((e.flags & NoteEvent::skipOnce) != 0)
+                    e.flags &= (uint8_t) ~NoteEvent::skipOnce;
+                else
+                    addTrigger (framePos + (st - t0) / ticksPerFrame, e.pad, e.velocity,
+                                e.tune == kPadTune ? kUsePadTune : e.tune / 10.0f,
+                                (e.flags & NoteEvent::fixedLevel) != 0);
+            }
+            seg.events[(size_t) write++] = e;
+        }
+        seg.numEvents = write;
+
+        if (repeatPad >= 0)
+        {
+            const int grid = repeatGrid();
+            for (auto t = (int) std::ceil (t0 / grid) * grid; t < t1; t += grid)
+            {
+                addTrigger (framePos + (t - t0) / ticksPerFrame, repeatPad, repeatVelocity, repeatTune, repeatFixedLevel);
+                if (recording)
                 {
-                    e.skipOnce = 0;
-                    continue;
+                    store->lock.unlock();
+                    recordHit (repeatPad, repeatVelocity, repeatTune, repeatFixedLevel, t, true);
+                    store->lock.lock();
                 }
-                addTrigger (framePos + (st - t0) / ticksPerFrame, e.pad, e.velocity);
             }
         }
 
         if (metronome)
         {
-            for (auto beat = (int) std::ceil (t0 / kPpqn) * kPpqn; beat < t1; beat += kPpqn)
+            const int step = std::max (1, metronomeTicks);
+            for (auto beat = (int) std::ceil (t0 / step) * step; beat < t1; beat += step)
             {
                 const bool accent = beat % (seg.beatsPerBar * kPpqn) == 0;
                 addTrigger (framePos + (beat - t0) / ticksPerFrame, accent ? -2 : -1, 127);
@@ -384,6 +594,10 @@ void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
                [] (const Trigger& a, const Trigger& b) { return a.frame < b.frame; });
 }
 
+// ---------------------------------------------------------------------------
+// Rendering
+// ---------------------------------------------------------------------------
+
 void Engine::renderFrame (float& outL, float& outR) noexcept
 {
     for (int os = 0; os < kOversampling; ++os)
@@ -402,39 +616,30 @@ void Engine::renderFrame (float& outL, float& outR) noexcept
                 continue;
 
             float x = 0.0f;
-            float env = 0.0f;
-
             if (v.active)
             {
-                const auto idx = (uint32_t) v.pos; // zero-order hold: no interpolation
+                auto idx = (uint32_t) v.pos; // zero-order hold: no interpolation
+                if (idx >= v.end && v.loop)
+                {
+                    v.pos = v.loopStart + std::fmod (v.pos - v.end, (double) std::max<uint32_t> (1, v.end - v.loopStart));
+                    idx = (uint32_t) v.pos;
+                }
+
                 if (idx >= v.end)
                 {
                     v.active = false;
                 }
                 else
                 {
-                    env = v.env;
-                    x = (float) v.sample->pcm[idx] * kSampleScale * v.gain * env;
+                    x = (float) v.sample->pcm[idx] * kSampleScale * v.gain * v.env;
                     v.pos += v.increment;
                     v.env *= v.envCoef;
+                    if (v.loop && v.env < 1.0e-4f)
+                        v.active = false; // a looping sound ends when its decay has died away
                 }
             }
 
-            switch (spec.kind)
-            {
-                case ChannelFilterSpec::Kind::Dynamic:
-                    // The cutoff follows the decay envelope; update it every 8 samples.
-                    if ((controlCounter & 7) == 0)
-                        ladder.setCutoff (spec.closedHz * std::pow (spec.cutoffHz / spec.closedHz, env));
-                    x = ladder.process (x, spec.resonance);
-                    break;
-                case ChannelFilterSpec::Kind::Fixed:
-                    x = ladder.process (x, spec.resonance);
-                    break;
-                case ChannelFilterSpec::Kind::Open:
-                    x = open.process (x);
-                    break;
-            }
+            x = spec.kind == ChannelFilterSpec::Kind::Open ? open.process (x) : ladder.process (x, spec.resonance);
 
             const auto& cp = channels[(size_t) ch];
             if (cp.mute)
@@ -488,6 +693,8 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
     {
         ticksPerFrame = (double) pendingClockTicks / numFrames;
         pendingClockTicks = 0;
+        if (repeatPad >= 0 && ticksPerFrame <= 0.0)
+            ticksPerFrame = tempo / 60.0 * kPpqn / hostRate;
     }
 
     schedule (ticksPerFrame, numFrames);
@@ -499,7 +706,7 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
         {
             const auto& t = triggers[(size_t) next++];
             if (t.pad >= 0)
-                triggerPad (t.pad, t.velocity);
+                triggerPad (t.pad, t.velocity, t.tune, t.fixedLevel);
             else
             {
                 click.phase = 0.0f;
@@ -516,14 +723,17 @@ void Engine::process (float* left, float* right, int numFrames) noexcept
 
     state.playing.store (playing, std::memory_order_relaxed);
     state.recording.store (recording, std::memory_order_relaxed);
+    state.waitingForTrigger.store (waitingForTrigger, std::memory_order_relaxed);
     state.segment.store (playingSegment, std::memory_order_relaxed);
+    state.song.store (song, std::memory_order_relaxed);
     state.tick.store ((int) tickPos, std::memory_order_relaxed);
     state.songStep.store (songStep, std::memory_order_relaxed);
+    state.tempo.store ((float) tempo, std::memory_order_relaxed);
 
     for (int ch = 0; ch < kNumChannels; ++ch)
     {
         state.channelLevel[(size_t) ch].store (peak[(size_t) ch], std::memory_order_relaxed);
-        peak[(size_t) ch] *= 0.0f;
+        peak[(size_t) ch] = 0.0f;
     }
 }
 

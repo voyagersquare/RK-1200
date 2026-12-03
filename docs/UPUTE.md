@@ -1,0 +1,160 @@
+# RK-1200 – upute za rad
+
+Sve se radi s prednje ploče, kao na originalu. Tipka otvara izbornik, LCD postavlja pitanje,
+a odgovaraš brojčanom tipkovnicom.
+
+| Tipka | Značenje u izbornicima |
+|---|---|
+| **0–9** | upis broja ili izbor stavke po broju |
+| **◀ / ▶** | listanje stavki ili mijenjanje vrijednosti za 1 |
+| **Enter** | potvrda |
+| **9 (Yes) / 7 (No)** | odgovor na pitanje „Da/Ne” |
+| ista tipka izbornika još jednom | izlaz iz izbornika |
+
+LED-ica iznad tipki **Set-up**, **Disk**, **Sync** i **Sample** svijetli dok je taj izbornik otvoren.
+Tipka **Run/Stop** radi uvijek, a njezina LED-ica svijetli dok sekvencer svira.
+
+## Prečaci na tipkovnici računala
+
+| Tipka | Funkcija |
+|---|---|
+| `A S D F G H J K` | padovi 1–8 |
+| `0–9`, `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `Space` | Run/Stop |
+| `Z` | Record |
+| `X` | Tap/Repeat |
+| `B` | Bank |
+| `T` | Tempo |
+| `V` | način fadera |
+
+## Performance (faderi i padovi)
+
+- **Bank** prebacuje banke A → B → C → D. Pad *n* svake banke svira na izlaznom kanalu *n*
+  (dok mu Set-up 17 ne dodijeli drugi kanal).
+- Tipka lijevo od fadera bira što faderi rade:
+  - **Mix**: glasnoća kanala 1–8
+  - **Tune/Decay**: ugađanje ili decay padova trenutne banke (što od toga, bira Set-up 18)
+  - **Multi Mode**: visina ili glasnoća 8 multi padova (pali ga Set-up 11 ili 12)
+- **Tap/Repeat**:
+  - kad je zaustavljen, tapkanjem određuješ tempo
+  - kad držiš pad i Tap/Repeat zajedno, udarac se ponavlja u ritmu Auto Correct postavke (i snima se)
+  - kad pjesma čeka na korak *Trigger*, nastavlja je
+- **Record/Edit** priprema snimanje (LED-ica treperi), a **Run/Stop** ga pokreće. Udarci se
+  snimaju kvantizirani na Auto Correct.
+
+## Programming – Segment način (donji natpisi)
+
+S tipkovnice upisuješ dvije znamenke i tako biraš segment 00–99. **◀ ▶** prelaze na prethodni
+ili sljedeći segment.
+
+| Tipka | Funkcija |
+|---|---|
+| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje |
+| **Swing** | 50, 54, 58, 63, 67 ili 71 % |
+| **Copy** | kopira trenutni segment u drugi, uz izbor *Replace* (zamijeni) ili *Append* (nadoveži) |
+| **Time Signature** | broj doba u taktu (x/4) |
+| **Segment Length** | duljina u taktovima (1–99) |
+| **Erase** | dok svira: drži pad da se brišu njegovi udarci; zaustavljeno: udari pad (pa 9) ili Enter za cijeli segment |
+| **Auto Correct** | kvantizacija: Off, 1/8, 1/8T, 1/16, 1/16T, 1/32, 1/32T |
+| **Step Program** | korak po korak: ◀ ▶ pomiču poziciju, pad dodaje ili briše udarac, Enter je kraj. Otvara se i mreža koraka. |
+
+## Programming – Song način (gornji natpisi)
+
+Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
+
+- LCD prikazuje „Song 00  St 01/05” i sadržaj trenutnog koraka. **◀ ▶** pomiču se po koracima.
+- Upis broja segmenta pa **Enter** upisuje taj segment u korak i prelazi na sljedeći.
+- **Enter** bez upisa bira pjesmu 00–99.
+
+| Tipka | Umeće korak |
+|---|---|
+| **Trigger** | pjesma ovdje čeka da pritisneš Tap/Repeat (dok svira, nastavlja pjesmu) |
+| **Repeat** | 1 = početak ponavljanja (broj puta), 2 = kraj ponavljanja |
+| **Subsong** | svira drugu pjesmu pa se vraća |
+| **End** | 1 = kraj, 2 = kraj s ponavljanjem od početka |
+| **Insert** | umeće segment na trenutno mjesto |
+| **Delete** | briše trenutni korak (potvrda 9) |
+| **Tempo Change** | promjena tempa na tom mjestu |
+| **Mix Change** | prebacuje na spremljeni mix 1–8 (vidi Set-up 15) |
+
+## Set-up (upiši dvije znamenke)
+
+| Broj | Funkcija |
+|---|---|
+| 11 | **Multi Pitch**: udari pad, a padovi 1–8 sviraju taj zvuk na 8 visina (faderi ih ugađaju) |
+| 12 | **Multi Level**: isto, ali s 8 razina glasnoće |
+| 13 | **Exit Multi Mode** |
+| 14 | **Dynamic Buttons**: 9 = padovi osjetljivi na mjesto udarca (vrh je najglasniji), 7 = isključeno |
+| 15 | **Define Mix**: sprema trenutne položaje fadera kao mix 1–8 |
+| 16 | **Select Mix**: vraća spremljeni mix 1–8 |
+| 17 | **Channel Assign**: udari pad, pa upiši izlazni kanal 1–8 |
+| 18 | **Decay/Tune Select**: faderi u Tune/Decay načinu mijenjaju ugađanje ili decay |
+| 19 | **Loop/Truncate**: udari pad, pa 1 = Truncate ili 2 = Loop (vidi dolje) |
+| 20 | **Delete Sound**: udari pad, potvrdi s 9 |
+| 21 | **1st Song Step**: od kojeg koraka pjesma kreće |
+| 22 | **MIDI Parameters**: MIDI kanal (Omni ili 1–16), pa Enter za osnovnu notu (pad A1) |
+| 23 | **Special**: vidi dolje |
+
+**Truncate:**
+- Fader 1 je početak, fader 2 kraj zvuka.
+- ◀ ▶ fino pomiču kraj za 1 ms.
+- Pad služi za preslušavanje.
+- Enter, pa 9 trajno reže zvuk i oslobađa memoriju; 7 zadržava cijeli zvuk, a rez vrijedi samo za reprodukciju.
+
+**Loop:**
+- Fader 1 ili ◀ ▶ postavljaju početak petlje.
+- 9 pali, 7 gasi petlju, Enter je kraj.
+- Zvuk s petljom traje dok ga decay ne utiša ili dok ga ne prekine novi udarac.
+
+**Special 23:**
+1. Clear All Memory
+2. Clear Sequences
+3. Clear Sounds
+4. Copy Sound (pad → pad)
+5. Swap Sounds
+6. Reverse Sound
+7. Input Filter (anti-aliasing pri uzorkovanju: 1 uključen, 2 isključen)
+8. Memory Status
+
+## Disk (jedna znamenka)
+
+Disketu zamjenjuju datoteke na računalu, a nakon izbora funkcije otvara se prozor za datoteku.
+
+| Broj | Funkcija |
+|---|---|
+| 0 | Load Sequences and Sounds (cijeli projekt `.rk12`) |
+| 1 | Save Sequences (`.rk12seq`) |
+| 2 | Save Sounds (`.rk12snd`) |
+| 3 | Load Sequences |
+| 4 | Load Segment #: biraš segment iz datoteke, pa odredišni segment |
+| 5 | Load Sounds (svih 32) |
+| 6 | Load Sound #: biraš zvuk iz datoteke, pa udariš ciljni pad |
+| 7 / 8 | Catalog Sequences / Sounds: popis sadržaja datoteke (◀ ▶) |
+| 9 | Format: na računalu nije potreban |
+
+Izbornik **File** također sprema i otvara cijeli projekt.
+
+## Sync
+
+| Broj | Funkcija |
+|---|---|
+| 1 | Internal |
+| 2 | MIDI Clock (Start, Stop, Continue i takt s vanjskog uređaja) |
+| 3 | SMPTE: dolazi u 2. fazi |
+| 4 | Click: dolazi u 2. fazi |
+
+## Sample
+
+Zvuk ide u pad naveden na LCD-u („Sample -> A1”).
+
+| Broj | Funkcija |
+|---|---|
+| 2 | Assign Voice: udari pad u koji ide zvuk |
+| 3 | Level: razinu određuje potenciometar **Gain** (±12 dB) |
+| 5 | Sample Length: najveća duljina u desetinkama sekunde (1–25) |
+| 6 | Re-Sample: trajno „upisuje” trenutno ugađanje pada u zvuk |
+| 8 | Load File: učitava WAV, AIFF, FLAC ili Ogg datoteku kroz 12-bitni, 26,04 kHz pretvarač |
+
+Uzorkovanje s ulaza zvučne kartice (1 VU Mode, 4 Threshold, 7 Arm, 9 Force) dolazi u 2. fazi.
+
+WAV datoteku možeš i povući mišem na pad. Desni klik na pad nudi učitavanje, izvoz i brisanje.

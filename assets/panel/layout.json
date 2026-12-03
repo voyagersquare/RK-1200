@@ -61,6 +61,9 @@
   ],
 
   "leds": [
+    { "id": "setupLed",   "x": 136, "y": 200 },
+    { "id": "diskLed",    "x": 386, "y": 200 },
+    { "id": "syncLed",    "x": 646, "y": 202 },
     { "id": "sampleLed",  "x": 773, "y": 200 },
     { "id": "songLed",    "x": 176, "y": 431 },
     { "id": "segmentLed", "x": 176, "y": 497 },
@@ -71,6 +74,7 @@
     { "id": "bankBLed",   "x": 176, "y": 873 },
     { "id": "bankCLed",   "x": 176, "y": 918 },
     { "id": "bankDLed",   "x": 176, "y": 943 },
+    { "id": "runStopLed", "x": 1153, "y": 852 },
     { "id": "recordLed",  "x": 1240, "y": 852 }
   ],
 

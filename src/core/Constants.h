@@ -43,9 +43,12 @@ constexpr int kMaxDecay = 31;
 // ---------------------------------------------------------------------------
 
 constexpr int kPpqn = 96;                 ///< Ticks per quarter note.
-constexpr int kNumSegments = 99;          ///< Patterns ("segments") 1–99.
+constexpr int kNumSegments = 100;         ///< Patterns ("segments") 00–99.
+constexpr int kNumSongs = 100;            ///< Songs 00–99.
 constexpr int kMaxEventsPerSegment = 2048;
 constexpr int kMaxSongSteps = 256;
+constexpr int kNumMixes = 8;              ///< Stored fader mixes (Define / Select Mix).
+constexpr int kMaxSubsongDepth = 4;
 constexpr int kMaxBars = 99;
 constexpr double kMinTempo = 30.0;
 constexpr double kMaxTempo = 250.0;

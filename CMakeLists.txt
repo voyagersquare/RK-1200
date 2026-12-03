@@ -21,7 +21,9 @@ add_library(rk1200_core STATIC
     src/core/Sample.h       src/core/Sample.cpp
     src/core/Dsp.h          src/core/Dsp.cpp
     src/core/Sequence.h     src/core/Sequence.cpp
-    src/core/Engine.h       src/core/Engine.cpp)
+    src/core/Engine.h       src/core/Engine.cpp
+    src/core/ProjectState.h
+    src/core/Firmware.h     src/core/Firmware.cpp)
 target_include_directories(rk1200_core PUBLIC src)
 set_target_properties(rk1200_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)
@@ -35,6 +37,9 @@ if(RK1200_BUILD_TESTS)
     add_executable(rk1200_tests tests/CoreTests.cpp)
     target_link_libraries(rk1200_tests PRIVATE rk1200_core)
     add_test(NAME core COMMAND rk1200_tests)
+    add_executable(rk1200_firmware_tests tests/FirmwareTests.cpp)
+    target_link_libraries(rk1200_firmware_tests PRIVATE rk1200_core)
+    add_test(NAME firmware COMMAND rk1200_firmware_tests)
 endif()
 
 # ---------------------------------------------------------------------------

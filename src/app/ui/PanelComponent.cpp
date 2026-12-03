@@ -247,12 +247,16 @@ void PanelComponent::drawLcd (juce::Graphics& g) const
         {
             const float x0 = screen.getX() + c * cellW + (cellW - pitch * 5.0f) * 0.5f;
             const float y0 = screen.getY() + line * cellH + (cellH - pitch * 8.0f) * 0.5f;
-            const auto* glyph = lcdGlyph ((int) text[c]);
+            const auto ch = (int) text[c];
+            const auto* glyph = lcdGlyph (ch);
+            // Lower-case letters with descenders drop into the eighth row, as on a real LCD.
+            const int drop = (ch == 'g' || ch == 'j' || ch == 'p' || ch == 'q' || ch == 'y') ? 1 : 0;
 
             for (int col = 0; col < 5; ++col)
                 for (int row = 0; row < 8; ++row)
                 {
-                    const bool on = row < 7 && ((glyph[col] >> row) & 1) != 0;
+                    const int src = row - drop;
+                    const bool on = src >= 0 && src < 7 && ((glyph[col] >> src) & 1) != 0;
                     g.setColour (on ? lit : unlit);
                     g.fillRect (x0 + col * pitch, y0 + row * pitch, dot, dot);
                 }
