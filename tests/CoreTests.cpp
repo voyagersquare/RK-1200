@@ -1,6 +1,7 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 // Dependency-free tests for the DSP/sequencer core.
 #include "core/Engine.h"
+#include "core/OfflineRender.h"
 
 #include <chrono>
 #include <cmath>
@@ -665,6 +666,68 @@ void testPreviewVoice()
     CHECK (rms (render (e, 2048), 512) < 1.0e-3);
 }
 
+void testOfflineRender()
+{
+    rk::ProjectState project;
+    project.tempo = 120.0;
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.assign (2604, 1800); // 100 ms
+    project.pads[0].sample = s;
+
+    auto store = rk::SequenceStore::create();
+    store->segments[3].bars = 1;                     // 1 bar at 120 BPM = 2 s
+    store->segments[3].insert ({ 0, 0, 127, 0, rk::kPadTune });
+    store->songs[2].insert (0, { rk::SongStep::Type::RepeatStart, 3, 0 });
+    store->songs[2].insert (1, rk::SongStep::segment (3));
+    store->songs[2].insert (2, { rk::SongStep::Type::RepeatEnd, 0, 0 });
+    store->songs[2].insert (3, { rk::SongStep::Type::End, 1, 0 }); // loops: must still end
+
+    auto run = [&] (rk::RenderRequest req, std::vector<double>& onsets) {
+        std::vector<float> all;
+        auto r = rk::renderOffline (project, *store, req, [&] (const float* l, const float*, int n) {
+            all.insert (all.end(), l, l + n);
+        });
+        bool on = false;
+        for (size_t i = 0; i < all.size(); ++i)
+        {
+            const bool loud = std::abs (all[i]) > 0.1f;
+            if (loud && ! on)
+                onsets.push_back ((double) i / req.sampleRate);
+            on = loud;
+        }
+        return std::make_pair (r, (double) all.size() / req.sampleRate);
+    };
+
+    rk::RenderRequest seg;
+    seg.index = 3;
+    seg.loops = 2;
+    std::vector<double> segOnsets;
+    auto [r1, len1] = run (seg, segOnsets);
+    std::printf ("  segment x2: %.2f s, %d hits\n", len1, (int) segOnsets.size());
+    CHECK (r1.ok);
+    CHECK (segOnsets.size() == 2);
+    if (segOnsets.size() == 2)
+        CHECK (std::abs (segOnsets[1] - segOnsets[0] - 2.0) < 0.01);
+    CHECK (len1 > 4.0 && len1 < 4.8); // two bars plus a short tail (stops on silence)
+
+    rk::RenderRequest song;
+    song.song = true;
+    song.index = 2;
+    song.sampleRate = 48000.0;
+    std::vector<double> songOnsets;
+    auto [r2, len2] = run (song, songOnsets);
+    std::printf ("  song: %.2f s, %d hits\n", len2, (int) songOnsets.size());
+    CHECK (r2.ok);
+    CHECK (songOnsets.size() == 3);   // repeat x3, and the looping End stops the render
+    CHECK (len2 > 6.0 && len2 < 7.0);
+
+    rk::RenderRequest empty;
+    empty.song = true;
+    empty.index = 9;
+    std::vector<double> none;
+    CHECK (! run (empty, none).first.ok);
+}
+
 void testPerformance()
 {
     // Eight voices sounding continuously (looping retriggers) for 10 s at 48 kHz.
@@ -722,6 +785,7 @@ int main()
         { "smpte chase", testSmpteChase },
         { "fifo resampler", testFifoResampler },
         { "preview voice", testPreviewVoice },
+        { "offline render", testOfflineRender },
         { "performance", testPerformance },
     };
 

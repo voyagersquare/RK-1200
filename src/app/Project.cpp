@@ -20,9 +20,15 @@ juce::String encodePcm (const SampleData& s)
 
 std::vector<int16_t> decodePcm (const juce::String& text)
 {
+    // JUCE's own base64 variant ("size.data", what this program writes); standard Base64 is
+    // accepted too so that files made by other tools load.
     juce::MemoryBlock block;
     if (! block.fromBase64Encoding (text))
-        return {};
+    {
+        juce::MemoryOutputStream decoded (block, false);
+        if (! juce::Base64::convertFromBase64 (decoded, text.trim()))
+            return {};
+    }
     const auto* bytes = static_cast<const uint8_t*> (block.getData());
     std::vector<int16_t> pcm (block.getSize() / 2);
     for (size_t i = 0; i < pcm.size(); ++i)

@@ -20,6 +20,24 @@ U **File → Audio / MIDI Settings…** biraš vrstu uređaja: **ASIO**, Windows
 DirectSound. Za najmanje kašnjenje odaberi **ASIO** i upravljački program svoje zvučne kartice
 (npr. za Behringer UMC404HD njegov ASIO driver), a zatim veličinu međuspremnika (buffer).
 
+## Izvoz pjesme ili segmenta u audio datoteku
+
+**File → Export Song / Segment as Audio…**:
+- **Render**: trenutna pjesma, ili trenutni segment ponovljen 1, 2, 4 ili 8 puta.
+- **Format**: WAV 16-bit, WAV 24-bit, FLAC, Ogg Vorbis, MP3 320 kbps ili MP3 192 kbps.
+- **Sample rate**: 44100 ili 48000 Hz.
+
+Renderira se točno ono što čuješ (12-bitni zvukovi, filteri, swing, mix), bez metronoma, uz kratak
+„rep” da decayi odzvone. Renderiranje je brže od stvarnog vremena; prozor pokazuje napredak i
+može se prekinuti. Pjesma s korakom *End: Loop* izvozi se jednom, do mjesta gdje bi se ponovila.
+
+Izvoz radi i iz naredbenog retka, bez otvaranja prozora:
+
+```
+RK-1200.exe --render projekt.rk12 pjesma.mp3 --song 0
+RK-1200.exe --render projekt.rk12 beat.wav --segment 3 --loops 4 --rate 48000
+```
+
 ## Prečaci na tipkovnici računala
 
 | Tipka | Funkcija |

@@ -28,6 +28,9 @@ instrument and models the parts that give it its sound:
 - **Sync:** internal, MIDI clock (start / stop / continue), SMPTE (LTC timecode on the audio input,
   24/25/30 fps, with a start point), and a click track on the audio input.
 - **MIDI:** notes trigger pads; velocity applies to dynamic pads.
+- **Export:** songs or segments rendered offline to WAV (16/24-bit), FLAC, Ogg Vorbis or MP3
+  (shine encoder, LGPL-2), from the File menu or the command line:
+  `RK-1200 --render project.rk12 out.mp3 --song 0`.
 
 The front panel is a photographic 3D render made in Blender (see [`assets/blender`](assets/blender)).
 Its look follows the original hardware, but it carries its own branding.
@@ -96,5 +99,5 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 ## Licence
 
 GNU Affero General Public License v3. JUCE 8 is used under its AGPLv3 option, and the
-Steinberg ASIO SDK under its GPLv3 option. ASIO is a trademark and software of Steinberg Media
+Steinberg ASIO SDK under its GPLv3 option, and the shine MP3 encoder under the LGPL v2. ASIO is a trademark and software of Steinberg Media
 Technologies GmbH.

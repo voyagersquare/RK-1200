@@ -466,7 +466,7 @@ Engine::StepResult Engine::enterSongStep() noexcept
                 break;
 
             case SongStep::Type::End:
-                if (step.value == 0)
+                if (step.value == 0 || stopAtSongLoop)
                     return StepResult::End;
                 numRepeats = 0;
                 callDepth = 0;

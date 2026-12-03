@@ -1,4 +1,5 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
+#include "AudioExport.h"
 #include "AudioHost.h"
 #include "Controller.h"
 #include "ui/PanelComponent.h"
@@ -55,7 +56,7 @@ public:
     enum Item
     {
         newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
-        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer
+        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio
     };
 
     juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
@@ -73,6 +74,8 @@ public:
             m.addItem (loadSound, "Load Sound into Selected Pad...");
             m.addItem (exportSound, "Export Selected Pad as WAV...");
             m.addItem (clearPad, "Clear Selected Pad");
+            m.addSeparator();
+            m.addItem (exportAudio, "Export Song / Segment as Audio (WAV, MP3...)...");
             m.addSeparator();
             m.addItem (audioSettings, "Audio / MIDI Settings...");
             juce::PopupMenu source;
@@ -105,6 +108,7 @@ public:
             case loadSound:     ctl.chooseSoundForPad (ctl.selectedPad()); break;
             case exportSound:   ctl.exportPadSound (ctl.selectedPad()); break;
             case clearPad:      ctl.clearPad (ctl.selectedPad()); break;
+            case exportAudio:   showAudioExport (ctl); break;
             case audioSettings: showAudioSettings(); break;
             case sourceInput:    ctl.setSamplingSource (0); break;
             case sourceComputer: ctl.setSamplingSource (1); break;
@@ -204,10 +208,18 @@ class Application : public juce::JUCEApplication
 public:
     const juce::String getApplicationName() override { return "RK-1200"; }
     const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
-    bool moreThanOneInstanceAllowed() override { return false; }
+    bool moreThanOneInstanceAllowed() override { return true; } // allows --render while the app is open
 
     void initialise (const juce::String& commandLine) override
     {
+        // Headless export: RK-1200 --render project.rk12 out.mp3 --song 0
+        if (const int code = renderFromCommandLine (juce::StringArray::fromTokens (commandLine, true)); code >= 0)
+        {
+            setApplicationReturnValue (code);
+            quit();
+            return;
+        }
+
         juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
         juce::PropertiesFile::Options o;
@@ -239,6 +251,9 @@ public:
 
     void shutdown() override
     {
+        if (host == nullptr) // command-line render: nothing was started
+            return;
+
         if (auto* settings = props.getUserSettings())
         {
             if (auto state = host->deviceManager().createStateXml())

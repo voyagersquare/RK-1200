@@ -151,6 +151,9 @@ public:
     SequenceStore& sequences() const noexcept { return *store; }
     const EngineStatus& status() const noexcept { return state; }
 
+    /** Offline rendering: an "End + loop" song step ends the song instead of looping. */
+    void setStopAtSongLoop (bool shouldStop) noexcept { stopAtSongLoop = shouldStop; }
+
     /** Output channel a pad sounds on, honouring Channel Assign. */
     static int channelFor (int pad, const PadParams& p) noexcept
     {
@@ -221,6 +224,7 @@ private:
 
     // Transport
     bool playing = false, recording = false, metronome = false, waitingForTrigger = false;
+    bool stopAtSongLoop = false;
     int metronomeTicks = kPpqn;
     PlayMode playMode = PlayMode::Segment;
     SyncMode syncMode = SyncMode::Internal;

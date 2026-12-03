@@ -24,7 +24,8 @@ add_library(rk1200_core STATIC
     src/core/Input.h        src/core/Input.cpp
     src/core/Engine.h       src/core/Engine.cpp
     src/core/ProjectState.h
-    src/core/Firmware.h     src/core/Firmware.cpp)
+    src/core/Firmware.h     src/core/Firmware.cpp
+    src/core/OfflineRender.h src/core/OfflineRender.cpp)
 target_include_directories(rk1200_core PUBLIC src)
 set_target_properties(rk1200_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(MSVC)

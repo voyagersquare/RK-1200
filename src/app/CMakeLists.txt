@@ -27,6 +27,8 @@ target_sources(RK1200 PRIVATE
     Main.cpp
     AudioHost.h      AudioHost.cpp
     LoopbackCapture.h LoopbackCapture.cpp
+    Mp3Encoder.h     Mp3Encoder.cpp
+    AudioExport.h    AudioExport.cpp
     Controller.h     Controller.cpp
     Project.h        Project.cpp
     ui/PanelLayout.h     ui/PanelLayout.cpp
@@ -93,5 +95,43 @@ if(WIN32 AND RK1200_ASIO)
         message(STATUS "ASIO support enabled (${_asio_common})")
     else()
         message(WARNING "iasiodrv.h not found in ${_asio_dir}; building without ASIO")
+    endif()
+endif()
+
+# ---------------------------------------------------------------------------
+# MP3 export with shine (LGPL-2, compatible with this project's AGPLv3).
+# ---------------------------------------------------------------------------
+option(RK1200_MP3 "Build the MP3 exporter (shine encoder)" ON)
+set(RK1200_SHINE_DIR "" CACHE PATH "Optional path to a local shine checkout (tag 3.1.1)")
+
+if(RK1200_MP3)
+    set(_shine_dir "${RK1200_SHINE_DIR}")
+    if(NOT _shine_dir)
+        include(FetchContent)
+        FetchContent_Declare(shine
+            GIT_REPOSITORY https://github.com/savonet/shine.git
+            GIT_TAG        3.1.1
+            GIT_SHALLOW    ON)
+        FetchContent_MakeAvailable(shine) # shine has no CMakeLists: this only downloads it
+        set(_shine_dir "${shine_SOURCE_DIR}")
+    endif()
+
+    file(GLOB _shine_sources "${_shine_dir}/src/lib/*.c")
+    if(_shine_sources)
+        add_library(rk_shine STATIC ${_shine_sources})
+        target_include_directories(rk_shine PUBLIC "${_shine_dir}/src/lib")
+        set_target_properties(rk_shine PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
+        if(MSVC)
+            # shine marks a few variables with a GCC attribute that MSVC does not know.
+            target_compile_definitions(rk_shine PRIVATE "__attribute__(x)=" _CRT_SECURE_NO_WARNINGS)
+            target_compile_options(rk_shine PRIVATE /W0)
+        else()
+            target_compile_options(rk_shine PRIVATE -w)
+        endif()
+        target_link_libraries(RK1200 PRIVATE rk_shine)
+        target_compile_definitions(RK1200 PRIVATE RK1200_HAS_MP3=1)
+        message(STATUS "MP3 export enabled (shine)")
+    else()
+        message(WARNING "shine sources not found; building without MP3 export")
     endif()
 endif()
