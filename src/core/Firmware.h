@@ -57,6 +57,14 @@ public:
         virtual void midiSettingsChanged (int channel, int baseNote) { (void) channel; (void) baseNote; }
         /** Project content changed (for the "unsaved" marker). */
         virtual void projectChanged() {}
+        /** Select the sampling source: 0 = audio interface input, 1 = the computer's own
+            playback. Return false (and set `error`) if it is not available. */
+        virtual bool selectInputSource (int source, std::string& error)
+        {
+            if (source != 0)
+                error = "Not available";
+            return source == 0;
+        }
     };
 
     enum class FaderMode { Mix, TuneDecay, Multi, Truncate, Loop };
@@ -114,6 +122,9 @@ public:
     int midiChannel() const noexcept { return midiCh; }
     int midiBaseNote() const noexcept { return midiBase; }
     void setMidiSettings (int channel, int baseNote);
+    /** 0 = audio interface input, 1 = computer audio. Returns false if unavailable. */
+    bool setInputSource (int source);
+    int inputSource() const noexcept { return inSource; }
 
 private:
     enum class Menu { None, Setup, Disk, Sync, Sample, Tempo, Programming };
@@ -254,6 +265,7 @@ private:
     int sampleTarget = 0;            ///< Sample 2: Assign Voice
     int midiCh = 0, midiBase = 36;
     SyncMode syncMode = SyncMode::Internal;
+    int inSource = 0;
 
     std::array<double, 4> taps {};
     int numTaps = 0;

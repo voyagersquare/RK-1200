@@ -611,6 +611,41 @@ void testSmpteChase()
     CHECK (! e.status().playing.load());
 }
 
+void testFifoResampler()
+{
+    // 48 kHz producer → 44.1 kHz consumer, in blocks of different sizes, like a loopback
+    // capture thread feeding the audio callback.
+    rk::FifoResampler fifo;
+    fifo.prepare (48000.0, 44100.0, 1.0);
+
+    std::vector<float> produced (48000 * 2);
+    for (size_t i = 0; i < produced.size(); ++i)
+        produced[i] = 0.5f * (float) std::sin (2.0 * 3.14159265358979 * 1000.0 * (double) i / 48000.0);
+
+    std::vector<float> consumed;
+    size_t fed = 0;
+    std::vector<float> block (441);
+    while (fed < produced.size())
+    {
+        const size_t n = std::min<size_t> (480, produced.size() - fed);
+        fifo.push (produced.data() + fed, (int) n);
+        fed += n;
+        fifo.pull (block.data(), 441);
+        consumed.insert (consumed.end(), block.begin(), block.end());
+    }
+
+    // Count zero crossings over the second half: 1 kHz at 44.1 kHz.
+    const size_t from = consumed.size() / 2;
+    int crossings = 0;
+    for (size_t i = from + 1; i < consumed.size(); ++i)
+        crossings += (consumed[i - 1] < 0.0f) != (consumed[i] < 0.0f) ? 1 : 0;
+    const double seconds = (double) (consumed.size() - from) / 44100.0;
+    const double freq = crossings / 2.0 / seconds;
+    std::printf ("  resampled tone %.1f Hz, rms %.3f, buffered %d\n", freq, rms (consumed, from), fifo.available());
+    CHECK (std::abs (freq - 1000.0) < 5.0);
+    CHECK (std::abs (rms (consumed, from) - 0.3536) < 0.02);
+}
+
 void testPerformance()
 {
     // Eight voices sounding continuously (looping retriggers) for 10 s at 48 kHz.
@@ -666,6 +701,7 @@ int main()
         { "sampler arm and force", testSamplerArmAndForce },
         { "click sync", testClickSync },
         { "smpte chase", testSmpteChase },
+        { "fifo resampler", testFifoResampler },
         { "performance", testPerformance },
     };
 

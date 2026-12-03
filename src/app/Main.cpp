@@ -55,7 +55,7 @@ public:
     enum Item
     {
         newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
-        audioSettings, quit, stepEditor, shortcuts, about
+        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer
     };
 
     juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
@@ -75,6 +75,10 @@ public:
             m.addItem (clearPad, "Clear Selected Pad");
             m.addSeparator();
             m.addItem (audioSettings, "Audio / MIDI Settings...");
+            juce::PopupMenu source;
+            source.addItem (sourceInput, "Audio Input (sound card)", true, ctl.samplingSource() == 0);
+            source.addItem (sourceComputer, "Computer Audio (what the PC is playing)", true, ctl.samplingSource() == 1);
+            m.addSubMenu ("Sampling Source", source);
             m.addSeparator();
             m.addItem (quit, "Quit");
         }
@@ -102,6 +106,8 @@ public:
             case exportSound:   ctl.exportPadSound (ctl.selectedPad()); break;
             case clearPad:      ctl.clearPad (ctl.selectedPad()); break;
             case audioSettings: showAudioSettings(); break;
+            case sourceInput:    ctl.setSamplingSource (0); break;
+            case sourceComputer: ctl.setSamplingSource (1); break;
             case quit:          closeButtonPressed(); break;
             case stepEditor:    showStepEditor(); break;
             case shortcuts:     showShortcuts(); break;
@@ -180,7 +186,12 @@ private:
             "RK-1200 " + juce::String (JUCE_APPLICATION_VERSION_STRING) + "\n"
             "A behavioural emulation of a classic 12-bit, 26.04 kHz sampling drum machine.\n\n"
             "Not affiliated with or endorsed by the maker of the original hardware.\n"
-            "Licensed under the GNU AGPL v3. Built with JUCE.");
+            "Licensed under the GNU AGPL v3. Built with JUCE."
+           #if RK1200_HAS_ASIO
+            "\n\nASIO is a trademark and software of Steinberg Media Technologies GmbH,\n"
+            "used here under the GNU GPL v3."
+           #endif
+            );
     }
 
     Controller& ctl;
@@ -217,6 +228,8 @@ public:
         host->start (deviceState.get());
 
         controller = std::make_unique<Controller> (*host);
+        if (auto* settings = props.getUserSettings(); settings != nullptr && settings->getIntValue ("samplingSource", 0) == 1)
+            controller->setSamplingSource (1);
         window = std::make_unique<MainWindow> (*controller, props);
 
         const auto arg = commandLine.unquoted().trim();
@@ -232,6 +245,7 @@ public:
                 settings->setValue ("audioDevice", state.get());
             settings->setValue ("midiBaseNote", host->midiBaseNote.load());
             settings->setValue ("midiChannel", host->midiChannel.load());
+            settings->setValue ("samplingSource", controller->samplingSource());
         }
         window.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);

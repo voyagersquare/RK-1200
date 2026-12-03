@@ -2,6 +2,7 @@
 #pragma once
 
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <vector>
 
@@ -92,6 +93,40 @@ private:
     int holdOff = 2880;
     int counter = 0;
     bool armed = true;
+};
+
+/** Carries audio from one clock to another: a producer thread pushes samples at inputRate,
+    the audio thread pulls them at outputRate. Linear-interpolating resampler with a small
+    speed adjustment that keeps the buffer near its target fill, so the two clocks may drift.
+    Wait-free; allocate with prepare() before use. */
+class FifoResampler
+{
+public:
+    /** Message thread, while neither side is running. */
+    void prepare (double inputRate, double outputRate, double bufferSeconds = 1.0);
+
+    /** Producer thread. Drops samples if the buffer is full. */
+    void push (const float* data, int numSamples) noexcept;
+
+    /** Consumer (audio) thread. Outputs silence until enough audio has arrived. */
+    void pull (float* out, int numSamples) noexcept;
+
+    /** Samples waiting in the buffer (consumer side). */
+    int available() const noexcept;
+
+    /** Consumer side: forget everything buffered. */
+    void requestReset() noexcept { resetRequested.store (true); }
+
+private:
+    bool popOne (float& x) noexcept;
+
+    std::vector<float> ring;
+    std::atomic<size_t> writePos { 0 }, readPos { 0 };
+    std::atomic<bool> resetRequested { false };
+    double ratio = 1.0, inRate = 48000.0;
+    double phase = 1.0;
+    float prev = 0.0f, cur = 0.0f;
+    bool primed = false;
 };
 
 } // namespace rk

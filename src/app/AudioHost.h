@@ -1,6 +1,7 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #pragma once
 
+#include "LoopbackCapture.h"
 #include "core/Engine.h"
 
 #include <juce_audio_devices/juce_audio_devices.h>
@@ -34,6 +35,13 @@ public:
         resend its full state to the engine. */
     std::function<void()> onDeviceStarted;
 
+    /** Where sampling and sync audio come from. */
+    enum class InputSource { AudioInterface = 0, Computer = 1 };
+
+    /** Message thread. Returns false (with an explanation) if the source is unavailable. */
+    bool setInputSource (InputSource source, std::string& error);
+    InputSource inputSource() const noexcept { return (InputSource) source.load(); }
+
 private:
     void audioDeviceIOCallbackWithContext (const float* const* inputChannelData, int numInputChannels,
                                            float* const* outputChannelData, int numOutputChannels,
@@ -46,6 +54,12 @@ private:
 
     juce::AudioDeviceManager devices;
     Engine core;
+
+    std::atomic<int> source { 0 };
+    std::atomic<bool> loopbackActive { false };
+    FifoResampler loopbackFifo;
+    LoopbackCapture loopback { loopbackFifo, loopbackActive };
+    double deviceRate = 48000.0;
     juce::HeapBlock<float> scratchL, scratchR, scratchIn;
     int scratchSize = 0;
     double lastClockTime = 0.0; // MIDI thread only

@@ -52,7 +52,7 @@ private:
     float scale() const;
     juce::Point<float> toDesign (juce::Point<float> screen) const;
     juce::Rectangle<float> toScreen (juce::Rectangle<float> design) const;
-    Hit hitTest (juce::Point<float> design) const;
+    Hit hitTestDesign (juce::Point<float> design) const;
     int padIndexFromId (const juce::String& id) const;
 
     void drawLayerRegion (juce::Graphics&, const juce::Image&, juce::Rectangle<float> design) const;

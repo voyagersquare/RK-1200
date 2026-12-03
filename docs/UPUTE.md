@@ -14,6 +14,12 @@ a odgovaraš brojčanom tipkovnicom.
 LED-ica iznad tipki **Set-up**, **Disk**, **Sync** i **Sample** svijetli dok je taj izbornik otvoren.
 Tipka **Run/Stop** radi uvijek, a njezina LED-ica svijetli dok sekvencer svira.
 
+## Zvučna kartica i ASIO
+
+U **File → Audio / MIDI Settings…** biraš vrstu uređaja: **ASIO**, Windows Audio (WASAPI) ili
+DirectSound. Za najmanje kašnjenje odaberi **ASIO** i upravljački program svoje zvučne kartice
+(npr. za Behringer UMC404HD njegov ASIO driver), a zatim veličinu međuspremnika (buffer).
+
 ## Prečaci na tipkovnici računala
 
 | Tipka | Funkcija |
@@ -157,11 +163,18 @@ Izbornik **File** također sprema i otvara cijeli projekt.
 
 ## Sample
 
-Sve što dolazi na ulaz zvučne kartice (1 ili 2 kanala, zbrojeno u mono) uzorkuje se kroz
-12-bitni pretvarač na 26,04 kHz, kao na originalu. Zvuk ide u pad naveden na LCD-u
-(„Sample -> A1”). Ulaz odabireš u izborniku **File → Audio / MIDI Settings…**. Na Windowsu
-mora biti dopušten pristup mikrofonu: *Postavke → Privatnost → Mikrofon → Dopusti
-aplikacijama za stolna računala*.
+Uzorkuje se kroz 12-bitni pretvarač na 26,04 kHz, kao na originalu. Zvuk ide u pad naveden na
+LCD-u („Sample -> A1”). Postoje dva izvora:
+
+- **Audio Input**: ulaz zvučne kartice (1 ili 2 kanala zbrojena u mono). Ulaz odabireš u
+  **File → Audio / MIDI Settings…**. Na Windowsu mora biti dopušten pristup mikrofonu:
+  *Postavke → Privatnost → Mikrofon → Dopusti aplikacijama za stolna računala*.
+- **Computer Audio**: sve što računalo trenutno svira (YouTube, DAW, Spotify…), preko Windows
+  WASAPI loopbacka sa zadanog izlaznog uređaja. Snima se i zvuk samog RK-1200 ako svira u tom
+  trenutku, pa tako možeš uzorkovati i vlastite patterne.
+
+Izvor mijenjaš u **File → Sampling Source**, ili na LCD-u u Sample 1 (VU) tipkama ◀ ▶. LCD tada
+prikazuje „VU In” ili „VU PC”.
 
 | Broj | Funkcija |
 |---|---|

@@ -233,6 +233,19 @@ void Firmware::message (const std::string& line1, const std::string& line2, int 
     msgUntil = now + (uint32_t) ms;
 }
 
+bool Firmware::setInputSource (int source)
+{
+    std::string error;
+    if (! host.selectInputSource (source, error))
+    {
+        message (source == 1 ? "PC Audio" : "Input", error.empty() ? std::string ("Not available") : error.substr (0, 16), 2200);
+        return false;
+    }
+    inSource = source;
+    message ("Sampling Source", source == 1 ? "Computer Audio" : "Audio Input", 1200);
+    return true;
+}
+
 void Firmware::setMidiSettings (int channel, int baseNote)
 {
     midiCh = std::clamp (channel, 0, 16);
@@ -1901,9 +1914,11 @@ void Firmware::openMeter (const std::string& title, bool thresholdEdit)
         if (thresholdEdit)
             return fmt ("Threshold %+.0fdB", state.thresholdDb);
         const float db = inputDb();
-        return leftRight (title, db < -60.0f ? std::string ("---") : fmt ("%+.0fdB", db));
+        return leftRight (title + (inSource == 1 ? " PC" : " In"), db < -60.0f ? std::string ("---") : fmt ("%+.0fdB", db));
     };
     p.line2 = [this, thresholdEdit] { return vuBar (thresholdEdit); };
+    if (! thresholdEdit) // ◀ ▶ switch between the audio input and the computer's audio
+        p.onArrow = [this] (int) { setInputSource (inSource == 1 ? 0 : 1); };
     if (thresholdEdit)
     {
         p.onArrow = [this] (int dir) {
@@ -1927,7 +1942,7 @@ void Firmware::startSampling (bool force)
         const auto& st = eng.status();
         const int s = st.samplerState.load();
         if (s == (int) SamplerState::Armed)
-            return fmt ("Armed -> %s", padLabel (sampleTarget).c_str());
+            return fmt ("Armed %s -> %s", inSource == 1 ? "PC" : "In", padLabel (sampleTarget).c_str());
         const int target = std::max (1, st.samplerTarget.load());
         return fmt ("Sampling %s %d%%", padLabel (sampleTarget).c_str(), st.samplerFrames.load() * 100 / target);
     };

@@ -171,4 +171,115 @@ void LtcEncoder::appendFrame (const Timecode& tc, std::vector<float>& out)
     }
 }
 
+// ---------------------------------------------------------------------------
+
+void FifoResampler::prepare (double inputRate, double outputRate, double bufferSeconds)
+{
+    inRate = inputRate > 0.0 ? inputRate : 48000.0;
+    ratio = inRate / (outputRate > 0.0 ? outputRate : 48000.0);
+    ring.assign ((size_t) std::max (1024.0, inRate * bufferSeconds), 0.0f);
+    writePos.store (0);
+    readPos.store (0);
+    phase = 1.0;
+    prev = cur = 0.0f;
+    primed = false;
+    resetRequested.store (false);
+}
+
+void FifoResampler::push (const float* data, int numSamples) noexcept
+{
+    if (ring.empty())
+        return;
+    const size_t n = ring.size();
+    size_t w = writePos.load (std::memory_order_relaxed);
+    const size_t r = readPos.load (std::memory_order_acquire);
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const size_t next = (w + 1) % n;
+        if (next == r)
+            break; // full: drop the rest
+        ring[w] = data[i];
+        w = next;
+    }
+    writePos.store (w, std::memory_order_release);
+}
+
+int FifoResampler::available() const noexcept
+{
+    if (ring.empty())
+        return 0;
+    const size_t n = ring.size();
+    const size_t w = writePos.load (std::memory_order_acquire), r = readPos.load (std::memory_order_relaxed);
+    return (int) ((w + n - r) % n);
+}
+
+bool FifoResampler::popOne (float& x) noexcept
+{
+    const size_t r = readPos.load (std::memory_order_relaxed);
+    if (r == writePos.load (std::memory_order_acquire))
+        return false;
+    x = ring[r];
+    readPos.store ((r + 1) % ring.size(), std::memory_order_release);
+    return true;
+}
+
+void FifoResampler::pull (float* out, int numSamples) noexcept
+{
+    if (ring.empty())
+    {
+        std::fill (out, out + numSamples, 0.0f);
+        return;
+    }
+
+    if (resetRequested.exchange (false))
+    {
+        readPos.store (writePos.load (std::memory_order_acquire), std::memory_order_release);
+        primed = false;
+    }
+
+    const double target = inRate * 0.04; // keep about 40 ms in hand
+    const int fill = available();
+
+    if (! primed)
+    {
+        if (fill < target)
+        {
+            std::fill (out, out + numSamples, 0.0f);
+            return;
+        }
+        primed = true;
+        phase = 1.0;
+    }
+
+    // Far too much buffered (e.g. after the audio thread stalled): skip ahead.
+    if (fill > target * 4.0)
+    {
+        float dummy;
+        for (int i = 0; i < fill - (int) target; ++i)
+            popOne (dummy);
+    }
+
+    // Gently speed up or slow down to stay near the target.
+    const double error = (available() - target) / target;
+    const double step = ratio * (1.0 + std::clamp (error * 0.005, -0.005, 0.005));
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        while (phase >= 1.0)
+        {
+            prev = cur;
+            if (! popOne (cur))
+            {
+                // Ran dry: output silence and wait to refill.
+                primed = false;
+                std::fill (out + i, out + numSamples, 0.0f);
+                return;
+            }
+            phase -= 1.0;
+        }
+        out[i] = prev + (cur - prev) * (float) phase;
+        phase += step;
+    }
+}
+
 } // namespace rk

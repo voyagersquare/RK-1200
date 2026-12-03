@@ -20,7 +20,10 @@ instrument and models the parts that give it its sound:
   time signature, segment length, metronome, tap tempo, note repeat, erase while playing, and step
   programming. Songs contain segment steps plus repeat, sub-song, trigger, tempo-change,
   mix-change and end steps.
-- **Sampling from the audio input:** VU meter on the LCD, the Gain knob, a threshold, arm and force
+- **Audio drivers:** ASIO (Steinberg's ASIO SDK under its GPLv3 option, fetched at build time),
+  WASAPI and DirectSound.
+- **Sampling from the audio input or from the computer itself** (Windows WASAPI loopback of the
+  default playback device): VU meter on the LCD, the Gain knob, a threshold, arm and force
   sampling, and sample length, all through the same 12-bit / 26.04 kHz conversion.
 - **Sync:** internal, MIDI clock (start / stop / continue), SMPTE (LTC timecode on the audio input,
   24/25/30 fps, with a start point), and a click track on the audio input.
@@ -62,7 +65,9 @@ The program is written to `build/src/app/RK1200_artefacts/Release/RK-1200.exe`. 
 with the C runtime linked statically. GitHub Actions builds it on every push; download it from the
 *Artifacts* section of the latest run.
 
-To use a local JUCE checkout instead, pass `-DRK1200_JUCE_DIR=path/to/JUCE`. On Linux, install the
+To use a local JUCE checkout instead, pass `-DRK1200_JUCE_DIR=path/to/JUCE`. On Windows the
+ASIO SDK is downloaded from Steinberg during configuration. Pass `-DRK1200_ASIO_SDK_DIR=path`
+to use a local copy, or `-DRK1200_ASIO=OFF` to build without ASIO. On Linux, install the
 JUCE dependencies listed in `.github/workflows/build.yml`.
 
 Core tests (DSP, sampling and the sequencer, no JUCE needed):
@@ -90,4 +95,6 @@ See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Licence
 
-GNU Affero General Public License v3. JUCE 8 is used under its AGPLv3 option.
+GNU Affero General Public License v3. JUCE 8 is used under its AGPLv3 option, and the
+Steinberg ASIO SDK under its GPLv3 option. ASIO is a trademark and software of Steinberg Media
+Technologies GmbH.

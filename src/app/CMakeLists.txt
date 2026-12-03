@@ -26,6 +26,7 @@ juce_add_gui_app(RK1200
 target_sources(RK1200 PRIVATE
     Main.cpp
     AudioHost.h      AudioHost.cpp
+    LoopbackCapture.h LoopbackCapture.cpp
     Controller.h     Controller.cpp
     Project.h        Project.cpp
     ui/PanelLayout.h     ui/PanelLayout.cpp
@@ -55,3 +56,41 @@ target_link_libraries(RK1200
         juce::juce_recommended_warning_flags)
 
 target_include_directories(RK1200 PRIVATE ${PROJECT_SOURCE_DIR}/src)
+
+# ---------------------------------------------------------------------------
+# ASIO (Windows). Steinberg's ASIO SDK is available under GPLv3 (since 2025), which is
+# compatible with this project's AGPLv3. It is downloaded at configure time unless a local
+# copy is given; if neither works the app is built without ASIO.
+# ---------------------------------------------------------------------------
+option(RK1200_ASIO "Enable ASIO driver support on Windows" ON)
+set(RK1200_ASIO_SDK_DIR "" CACHE PATH "Path to an extracted Steinberg ASIO SDK (optional)")
+set(RK1200_ASIO_SDK_URL "https://download.steinberg.net/sdk_downloads/ASIO-SDK_2.3.4_2025-10-15.zip"
+    CACHE STRING "Where to download the ASIO SDK from")
+
+if(WIN32 AND RK1200_ASIO)
+    set(_asio_dir "${RK1200_ASIO_SDK_DIR}")
+    if(NOT _asio_dir)
+        set(_asio_dir "${CMAKE_BINARY_DIR}/asiosdk")
+        if(NOT EXISTS "${_asio_dir}")
+            set(_asio_zip "${CMAKE_BINARY_DIR}/asiosdk.zip")
+            file(DOWNLOAD "${RK1200_ASIO_SDK_URL}" "${_asio_zip}" STATUS _asio_status TLS_VERIFY ON)
+            list(GET _asio_status 0 _asio_code)
+            if(_asio_code EQUAL 0)
+                file(ARCHIVE_EXTRACT INPUT "${_asio_zip}" DESTINATION "${_asio_dir}")
+            else()
+                message(WARNING "ASIO SDK download failed (${_asio_status}); building without ASIO")
+            endif()
+        endif()
+    endif()
+
+    file(GLOB_RECURSE _asio_headers "${_asio_dir}/iasiodrv.h")
+    if(_asio_headers)
+        list(GET _asio_headers 0 _asio_header)
+        get_filename_component(_asio_common "${_asio_header}" DIRECTORY)
+        target_include_directories(RK1200 PRIVATE "${_asio_common}")
+        target_compile_definitions(RK1200 PRIVATE JUCE_ASIO=1 RK1200_HAS_ASIO=1)
+        message(STATUS "ASIO support enabled (${_asio_common})")
+    else()
+        message(WARNING "iasiodrv.h not found in ${_asio_dir}; building without ASIO")
+    endif()
+endif()

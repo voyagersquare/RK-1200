@@ -59,6 +59,11 @@ void Controller::midiSettingsChanged (int channel, int baseNote)
     host.midiBaseNote = baseNote;
 }
 
+bool Controller::selectInputSource (int source, std::string& error)
+{
+    return host.setInputSource (source == 1 ? AudioHost::InputSource::Computer : AudioHost::InputSource::AudioInterface, error);
+}
+
 SamplingOptions Controller::samplingOptions() const
 {
     const auto& st = fw.project();

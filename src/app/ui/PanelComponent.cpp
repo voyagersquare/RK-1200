@@ -93,7 +93,7 @@ juce::Rectangle<float> PanelComponent::toScreen (juce::Rectangle<float> design) 
              design.getWidth() * s, design.getHeight() * s };
 }
 
-PanelComponent::Hit PanelComponent::hitTest (juce::Point<float> p) const
+PanelComponent::Hit PanelComponent::hitTestDesign (juce::Point<float> p) const
 {
     for (const auto& k : layout.knobs)
         if (p.getDistanceFrom (k.centre) <= k.size * 0.6f)
@@ -314,7 +314,7 @@ void PanelComponent::mouseDown (const juce::MouseEvent& e)
 {
     grabKeyboardFocus();
     const auto p = toDesign (e.position);
-    const auto hit = hitTest (p);
+    const auto hit = hitTestDesign (p);
 
     switch (hit.kind)
     {
@@ -380,7 +380,7 @@ void PanelComponent::mouseUp (const juce::MouseEvent&)
 
 void PanelComponent::mouseMove (const juce::MouseEvent& e)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     setMouseCursor (hit.kind == Hit::Kind::None ? juce::MouseCursor::NormalCursor
                     : hit.kind == Hit::Kind::Fader ? juce::MouseCursor::UpDownResizeCursor
                     : juce::MouseCursor::PointingHandCursor);
@@ -388,14 +388,14 @@ void PanelComponent::mouseMove (const juce::MouseEvent& e)
 
 void PanelComponent::mouseDoubleClick (const juce::MouseEvent& e)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     if (hit.kind == Hit::Kind::Knob)
         ctl.setKnob (hit.id, hit.id == "mixVolume" ? 0.8f : 0.5f);
 }
 
 void PanelComponent::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
-    const auto hit = hitTest (toDesign (e.position));
+    const auto hit = hitTestDesign (toDesign (e.position));
     const float delta = w.deltaY * (w.isReversed ? -1.0f : 1.0f) * 0.1f;
     if (hit.kind == Hit::Kind::Fader)
         ctl.setFader (hit.index, ctl.faderValue (hit.index) + delta);
@@ -476,7 +476,7 @@ bool PanelComponent::isInterestedInFileDrag (const juce::StringArray& files)
 
 void PanelComponent::fileDragMove (const juce::StringArray&, int x, int y)
 {
-    const auto hit = hitTest (toDesign ({ (float) x, (float) y }));
+    const auto hit = hitTestDesign (toDesign ({ (float) x, (float) y }));
     const int pad = hit.kind == Hit::Kind::Button ? padIndexFromId (hit.id) : -1;
     if (pad != dropPad)
     {
@@ -502,7 +502,7 @@ void PanelComponent::filesDropped (const juce::StringArray& files, int x, int y)
             return;
         }
 
-    const auto hit = hitTest (toDesign ({ (float) x, (float) y }));
+    const auto hit = hitTestDesign (toDesign ({ (float) x, (float) y }));
     const int padInBank = hit.kind == Hit::Kind::Button ? padIndexFromId (hit.id) : -1;
     int pad = padInBank >= 0 ? ctl.currentBank() * kPadsPerBank + padInBank : ctl.selectedPad();
 

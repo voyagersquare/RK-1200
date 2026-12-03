@@ -30,6 +30,16 @@ struct TestHost : rk::Firmware::Host
     void requestFile (rk::DiskAction a) override { requests.push_back (a); }
     void openStepEditor() override { ++stepEditorOpened; }
     void projectChanged() override { ++changes; }
+    bool computerAudio = false;
+    bool selectInputSource (int source, std::string& error) override
+    {
+        if (source == 1 && ! computerAudio)
+        {
+            error = "Windows only";
+            return false;
+        }
+        return true;
+    }
 };
 
 /** A panel with an engine that is processed after every action, like the audio thread. */
@@ -513,7 +523,7 @@ void testLiveSampling()
     r.press ("key7"); // Arm
     r.feed (std::vector<float> (4800, 0.0f));
     std::printf ("  armed %s\n", r.screen().c_str());
-    CHECK (startsWith (r.lcd (0), "Armed -> A6"));
+    CHECK (startsWith (r.lcd (0), "Armed In -> A6"));
     std::vector<float> loud (48000);
     for (size_t i = 0; i < loud.size(); ++i)
         loud[i] = 0.7f * (float) std::sin ((double) i * 0.05);
@@ -529,6 +539,27 @@ void testLiveSampling()
     r.press ("key9"); // Force, then cancel with Enter
     r.press ("enter");
     CHECK (r.engine.status().samplerState.load() == (int) rk::SamplerState::Idle);
+}
+
+void testSamplingSource()
+{
+    Rig r;
+    r.press ("sample");
+    r.press ("key1"); // VU
+    CHECK (startsWith (r.lcd (0), "VU In"));
+    r.fw.setTime (r.clock);
+    r.fw.buttonDown ("right"); // try the computer's audio: refused by this host
+    std::printf ("  refused %s\n", r.screen().c_str());
+    CHECK (r.lcd (1).find ("Windows only") != std::string::npos);
+    CHECK (r.fw.inputSource() == 0);
+
+    r.host.computerAudio = true;
+    r.press ("right");
+    std::printf ("  pc %s\n", r.screen().c_str());
+    CHECK (r.fw.inputSource() == 1);
+    CHECK (startsWith (r.lcd (0), "VU PC"));
+    r.press ("left");
+    CHECK (r.fw.inputSource() == 0);
 }
 
 void testSyncMenus()
@@ -585,6 +616,7 @@ int main()
         { "record led and transport", testRecordLedAndTransport },
         { "live sampling", testLiveSampling },
         { "sync menus", testSyncMenus },
+        { "sampling source", testSamplingSource },
     };
 
     for (const auto& [name, fn] : tests)

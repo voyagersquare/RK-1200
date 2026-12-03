@@ -56,6 +56,8 @@ public:
     Engine& engine() const noexcept { return host.engine(); }
     AudioHost& audioHost() noexcept { return host; }
     Firmware& firmware() noexcept { return fw; }
+    int samplingSource() const noexcept { return fw.inputSource(); }
+    void setSamplingSource (int source) { fw.setTime (nowMs()); fw.setInputSource (source); }
 
     // Hooks the window provides.
     std::function<void()> onOpenStepEditor;
@@ -69,6 +71,7 @@ private:
     void requestFile (DiskAction action) override;
     void openStepEditor() override;
     void midiSettingsChanged (int channel, int baseNote) override;
+    bool selectInputSource (int source, std::string& error) override;
     void projectChanged() override;
 
     static uint32_t nowMs() { return juce::Time::getMillisecondCounter(); }

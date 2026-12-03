@@ -7,6 +7,7 @@ AudioHost::AudioHost() = default;
 
 AudioHost::~AudioHost()
 {
+    loopback.stop();
     devices.removeMidiInputDeviceCallback ({}, this);
     devices.removeAudioCallback (this);
     devices.closeAudioDevice();
@@ -35,11 +36,37 @@ void AudioHost::audioDeviceAboutToStart (juce::AudioIODevice* device)
     scratchIn.allocate ((size_t) block, true);
     scratchSize = block;
     core.prepare (device->getCurrentSampleRate());
+    deviceRate = device->getCurrentSampleRate();
 
     juce::MessageManager::callAsync ([this] {
+        // The computer-audio bridge converts to the device rate: restart it at the new rate.
+        if (inputSource() == InputSource::Computer)
+        {
+            std::string ignored;
+            setInputSource (InputSource::Computer, ignored);
+        }
         if (onDeviceStarted)
             onDeviceStarted();
     });
+}
+
+bool AudioHost::setInputSource (InputSource s, std::string& error)
+{
+    if (s == InputSource::Computer)
+    {
+        source.store ((int) InputSource::AudioInterface);
+        if (! LoopbackCapture::isSupported() || ! loopback.start (deviceRate))
+        {
+            error = loopback.lastError();
+            return false;
+        }
+        source.store ((int) InputSource::Computer);
+        return true;
+    }
+
+    source.store ((int) InputSource::AudioInterface);
+    loopback.stop();
+    return true;
 }
 
 void AudioHost::audioDeviceStopped() {}
@@ -59,7 +86,16 @@ void AudioHost::audioDeviceIOCallbackWithContext (const float* const* inputChann
         const int n = juce::jmin (numSamples - done, scratchSize);
 
         const float* input = nullptr;
-        if (activeInputs > 0)
+        if (source.load (std::memory_order_relaxed) == (int) InputSource::Computer)
+        {
+            // What the computer is playing, captured by WASAPI loopback on another thread.
+            if (loopbackActive.load (std::memory_order_acquire))
+            {
+                loopbackFifo.pull (scratchIn.get(), n);
+                input = scratchIn.get();
+            }
+        }
+        else if (activeInputs > 0)
         {
             auto* in = scratchIn.get();
             std::fill (in, in + n, 0.0f);
