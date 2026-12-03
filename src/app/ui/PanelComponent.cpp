@@ -1,6 +1,8 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #include "PanelComponent.h"
 
+#include "LcdFont.h"
+
 namespace rk
 {
 namespace
@@ -231,27 +233,29 @@ void PanelComponent::drawLcd (juce::Graphics& g) const
     const float cellW = screen.getWidth() / (float) cols;
     const float cellH = screen.getHeight() / 2.0f;
 
-    juce::Font font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), cellH * 0.86f, juce::Font::bold));
-    font.setHorizontalScale (juce::jmin (1.0f, cellW / (font.getHeight() * 0.62f)));
-    g.setFont (font);
+    // A character LCD: each cell is a 5 × 8 grid of dots (7 rows of glyph plus a cursor row),
+    // with one dot of spacing between cells. Glyphs come from a built-in 5×7 font, so the
+    // display looks the same on every system.
+    const float pitch = juce::jmin (cellW / 6.0f, cellH / 9.0f);
+    const float dot = pitch * 0.82f;
+    const juce::Colour lit = kLcdInk.withAlpha (0.9f), unlit = kLcdInk.withAlpha (0.06f);
 
     for (int line = 0; line < 2; ++line)
     {
         const auto text = ctl.lcdLine (line);
         for (int c = 0; c < cols; ++c)
         {
-            const auto cell = juce::Rectangle<float> (screen.getX() + c * cellW, screen.getY() + line * cellH, cellW, cellH)
-                                  .reduced (cellW * 0.06f, cellH * 0.06f);
-            // Faint unlit dot-matrix cell, like a real character LCD.
-            g.setColour (kLcdInk.withAlpha (0.07f));
-            g.fillRect (cell);
+            const float x0 = screen.getX() + c * cellW + (cellW - pitch * 5.0f) * 0.5f;
+            const float y0 = screen.getY() + line * cellH + (cellH - pitch * 8.0f) * 0.5f;
+            const auto* glyph = lcdGlyph ((int) text[c]);
 
-            const auto ch = text[c];
-            if (ch != ' ' && ch != 0)
-            {
-                g.setColour (kLcdInk.withAlpha (0.88f));
-                g.drawText (juce::String::charToString (ch), cell, juce::Justification::centred, false);
-            }
+            for (int col = 0; col < 5; ++col)
+                for (int row = 0; row < 8; ++row)
+                {
+                    const bool on = row < 7 && ((glyph[col] >> row) & 1) != 0;
+                    g.setColour (on ? lit : unlit);
+                    g.fillRect (x0 + col * pitch, y0 + row * pitch, dot, dot);
+                }
         }
     }
 }
