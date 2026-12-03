@@ -1,0 +1,35 @@
+{
+  "design": {
+    "width": 1382,
+    "height": 1073,
+    "mmPerUnit": 0.33285
+  },
+  "scale": 1.5,
+  "sprites": {
+    "fader_cap": {
+      "w": 105.0,
+      "h": 60.0
+    },
+    "knob_gain": {
+      "w": 85.0,
+      "h": 85.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_mixVolume": {
+      "w": 95.2,
+      "h": 95.2,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_metronomeVolume": {
+      "w": 95.2,
+      "h": 95.2,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    }
+  }
+}

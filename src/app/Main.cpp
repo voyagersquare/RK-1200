@@ -1,0 +1,260 @@
+// RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
+#include "AudioHost.h"
+#include "Controller.h"
+#include "ui/PanelComponent.h"
+#include "ui/StepEditor.h"
+
+#include <juce_audio_utils/juce_audio_utils.h>
+
+namespace rk
+{
+class MainWindow : public juce::DocumentWindow, public juce::MenuBarModel
+{
+public:
+    MainWindow (Controller& c, juce::ApplicationProperties& p)
+        : juce::DocumentWindow ("RK-1200", juce::Colour (0xff1c1e20), juce::DocumentWindow::allButtons),
+          ctl (c), props (p)
+    {
+        setUsingNativeTitleBar (true);
+        auto* panel = new PanelComponent (ctl);
+        setContentOwned (panel, false);
+        setMenuBar (this);
+        setResizable (true, true);
+        setResizeLimits (640, 520, 4000, 3200);
+
+        const int w = 1240;
+        centreWithSize (w, (int) (w / panel->aspectRatio()) + getMenuBarComponent()->getHeight());
+
+        ctl.onOpenStepEditor = [this] { showStepEditor(); };
+        ctl.onShowAudioSettings = [this] { showAudioSettings(); };
+        ctl.onStateChanged = [this] { updateTitle(); };
+        updateTitle();
+
+        if (auto* settings = props.getUserSettings())
+            if (auto pos = settings->getValue ("windowPosition"); pos.isNotEmpty())
+                restoreWindowStateFromString (pos);
+
+        setVisible (true);
+        panel->grabKeyboardFocus();
+    }
+
+    ~MainWindow() override
+    {
+        if (auto* settings = props.getUserSettings())
+            settings->setValue ("windowPosition", getWindowStateAsString());
+        setMenuBar (nullptr);
+    }
+
+    void closeButtonPressed() override
+    {
+        juce::JUCEApplication::getInstance()->systemRequestedQuit();
+    }
+
+    // --- Menu -------------------------------------------------------------------------
+    enum Item
+    {
+        newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
+        audioSettings, quit, stepEditor, shortcuts, about
+    };
+
+    juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
+
+    juce::PopupMenu getMenuForIndex (int index, const juce::String&) override
+    {
+        juce::PopupMenu m;
+        if (index == 0)
+        {
+            m.addItem (newProject, "New Project");
+            m.addItem (openProject, "Open Project...");
+            m.addItem (saveProject, "Save Project");
+            m.addItem (saveProjectAs, "Save Project As...");
+            m.addSeparator();
+            m.addItem (loadSound, "Load Sound into Selected Pad...");
+            m.addItem (exportSound, "Export Selected Pad as WAV...");
+            m.addItem (clearPad, "Clear Selected Pad");
+            m.addSeparator();
+            m.addItem (audioSettings, "Audio / MIDI Settings...");
+            m.addSeparator();
+            m.addItem (quit, "Quit");
+        }
+        else if (index == 1)
+        {
+            m.addItem (stepEditor, "Step Program Editor");
+        }
+        else
+        {
+            m.addItem (shortcuts, "Keyboard Shortcuts");
+            m.addItem (about, "About RK-1200");
+        }
+        return m;
+    }
+
+    void menuItemSelected (int id, int) override
+    {
+        switch (id)
+        {
+            case newProject:    confirmDiscard ([this] { ctl.newProject(); }); break;
+            case openProject:   confirmDiscard ([this] { ctl.openProject(); }); break;
+            case saveProject:   ctl.saveProject (false); break;
+            case saveProjectAs: ctl.saveProject (true); break;
+            case loadSound:     ctl.chooseSoundForPad (ctl.selectedPad()); break;
+            case exportSound:   ctl.exportPadSound (ctl.selectedPad()); break;
+            case clearPad:      ctl.clearPad (ctl.selectedPad()); break;
+            case audioSettings: showAudioSettings(); break;
+            case quit:          closeButtonPressed(); break;
+            case stepEditor:    showStepEditor(); break;
+            case shortcuts:     showShortcuts(); break;
+            case about:         showAbout(); break;
+            default: break;
+        }
+    }
+
+    /** Runs `action` straight away, or after the user agrees to drop unsaved changes. */
+    void confirmDiscard (std::function<void()> action)
+    {
+        if (! ctl.hasUnsavedChanges())
+        {
+            action();
+            return;
+        }
+        juce::NativeMessageBox::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Unsaved changes",
+                                                 "The current project has unsaved changes. Discard them?", this,
+                                                 juce::ModalCallbackFunction::create ([action] (int r) {
+                                                     if (r != 0)
+                                                         action();
+                                                 }));
+    }
+
+private:
+    void updateTitle()
+    {
+        const auto f = ctl.currentFile();
+        setName ("RK-1200 - " + (f == juce::File() ? juce::String ("Untitled") : f.getFileNameWithoutExtension())
+                 + (ctl.hasUnsavedChanges() ? " *" : ""));
+    }
+
+    void showStepEditor()
+    {
+        if (stepWindow == nullptr)
+            stepWindow = std::make_unique<StepEditorWindow> (ctl);
+        stepWindow->setVisible (true);
+        stepWindow->toFront (true);
+    }
+
+    void showAudioSettings()
+    {
+        auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 0, 2, 2,
+                                                                 true, false, true, false);
+        selector->setSize (560, 480);
+
+        juce::DialogWindow::LaunchOptions o;
+        o.content.setOwned (selector);
+        o.dialogTitle = "Audio / MIDI Settings";
+        o.dialogBackgroundColour = juce::Colour (0xff2a2d30);
+        o.escapeKeyTriggersCloseButton = true;
+        o.useNativeTitleBar = true;
+        o.resizable = false;
+        o.launchAsync();
+    }
+
+    void showShortcuts()
+    {
+        juce::AlertWindow::showMessageBoxAsync (
+            juce::MessageBoxIconType::InfoIcon, "Keyboard shortcuts",
+            "A S D F G H J K   pads 1-8 of the current bank\n"
+            "B   next bank          V   fader mode (Mix / Tune / Decay)\n"
+            "Space   run / stop     Z   record\n"
+            "X   tap tempo          T   tempo\n"
+            "0-9   keypad           Enter   enter\n"
+            "Left / Right   previous / next (segment, value)\n\n"
+            "Drag audio files onto a pad to load them; right-click a pad for more.\n"
+            "Shift-drag a knob for fine control, double-click to reset.");
+    }
+
+    void showAbout()
+    {
+        juce::AlertWindow::showMessageBoxAsync (
+            juce::MessageBoxIconType::InfoIcon, "About RK-1200",
+            "RK-1200 " + juce::String (JUCE_APPLICATION_VERSION_STRING) + "\n"
+            "A behavioural emulation of a classic 12-bit, 26.04 kHz sampling drum machine.\n\n"
+            "Not affiliated with or endorsed by the maker of the original hardware.\n"
+            "Licensed under the GNU AGPL v3. Built with JUCE.");
+    }
+
+    Controller& ctl;
+    juce::ApplicationProperties& props;
+    std::unique_ptr<StepEditorWindow> stepWindow;
+};
+
+class Application : public juce::JUCEApplication
+{
+public:
+    const juce::String getApplicationName() override { return "RK-1200"; }
+    const juce::String getApplicationVersion() override { return JUCE_APPLICATION_VERSION_STRING; }
+    bool moreThanOneInstanceAllowed() override { return false; }
+
+    void initialise (const juce::String& commandLine) override
+    {
+        juce::PropertiesFile::Options o;
+        o.applicationName = "RK-1200";
+        o.folderName = "RK-1200";
+        o.filenameSuffix = "settings";
+        o.osxLibrarySubFolder = "Application Support";
+        props.setStorageParameters (o);
+
+        host = std::make_unique<AudioHost>();
+        std::unique_ptr<juce::XmlElement> deviceState;
+        if (auto* settings = props.getUserSettings())
+        {
+            deviceState = settings->getXmlValue ("audioDevice");
+            host->midiBaseNote = settings->getIntValue ("midiBaseNote", 36);
+        }
+        host->start (deviceState.get());
+
+        controller = std::make_unique<Controller> (*host);
+        window = std::make_unique<MainWindow> (*controller, props);
+
+        const auto arg = commandLine.unquoted().trim();
+        if (arg.isNotEmpty() && juce::File::isAbsolutePath (arg) && juce::File (arg).existsAsFile())
+            controller->openProject (juce::File (arg));
+    }
+
+    void shutdown() override
+    {
+        if (auto* settings = props.getUserSettings())
+        {
+            if (auto state = host->deviceManager().createStateXml())
+                settings->setValue ("audioDevice", state.get());
+            settings->setValue ("midiBaseNote", host->midiBaseNote.load());
+        }
+        window.reset();
+        controller.reset();
+        host.reset();
+        props.closeFiles();
+    }
+
+    void systemRequestedQuit() override
+    {
+        if (window != nullptr)
+            window->confirmDiscard ([] { juce::JUCEApplication::quit(); });
+        else
+            quit();
+    }
+
+    void anotherInstanceStarted (const juce::String& commandLine) override
+    {
+        const auto arg = commandLine.unquoted().trim();
+        if (controller != nullptr && juce::File::isAbsolutePath (arg) && juce::File (arg).existsAsFile())
+            controller->openProject (juce::File (arg));
+    }
+
+private:
+    juce::ApplicationProperties props;
+    std::unique_ptr<AudioHost> host;
+    std::unique_ptr<Controller> controller;
+    std::unique_ptr<MainWindow> window;
+};
+
+} // namespace rk
+
+START_JUCE_APPLICATION (rk::Application)

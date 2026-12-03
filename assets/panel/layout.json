@@ -1,0 +1,193 @@
+{
+  "_comment": "Single source of truth for the front panel. Coordinates are design units (origin top-left, y down). The Blender generator builds the 3D panel from this file and the app uses it for hit areas, so renders and controls always line up.",
+  "design": { "width": 1382, "height": 1073, "mmPerUnit": 0.33285 },
+
+  "branding": {
+    "title": "RK 1200",
+    "subtitle": "1 2 - B I T   S A M P L I N G   D R U M   C O M P U T E R",
+    "maker": "voyagersquare"
+  },
+
+  "faceplate": { "x": 50, "y": 60, "w": 1275, "h": 980, "radius": 14,
+                 "topStrip": 80, "bottomStrip": 75 },
+
+  "buttons": [
+    { "id": "setup",        "x": 136,  "y": 233, "size": 33, "style": "cream" },
+    { "id": "disk",         "x": 386,  "y": 234, "size": 33, "style": "cream" },
+    { "id": "sync",         "x": 646,  "y": 236, "size": 33, "style": "cream" },
+    { "id": "sample",       "x": 773,  "y": 237, "size": 33, "style": "red" },
+
+    { "id": "tempo",        "x": 1041, "y": 366, "size": 33, "style": "cream" },
+    { "id": "left",         "x": 1107, "y": 366, "size": 33, "style": "cream" },
+    { "id": "right",        "x": 1174, "y": 366, "size": 33, "style": "cream" },
+    { "id": "enter",        "x": 1240, "y": 366, "size": 33, "style": "cream" },
+
+    { "id": "key1", "x": 1080, "y": 572, "size": 33, "style": "cream" },
+    { "id": "key2", "x": 1140, "y": 572, "size": 33, "style": "cream" },
+    { "id": "key3", "x": 1200, "y": 572, "size": 33, "style": "cream" },
+    { "id": "key4", "x": 1080, "y": 630, "size": 33, "style": "cream" },
+    { "id": "key5", "x": 1140, "y": 630, "size": 33, "style": "cream" },
+    { "id": "key6", "x": 1200, "y": 630, "size": 33, "style": "cream" },
+    { "id": "key7", "x": 1080, "y": 688, "size": 33, "style": "cream" },
+    { "id": "key8", "x": 1140, "y": 688, "size": 33, "style": "cream" },
+    { "id": "key9", "x": 1200, "y": 688, "size": 33, "style": "cream" },
+    { "id": "key0", "x": 1140, "y": 746, "size": 33, "style": "cream" },
+
+    { "id": "progMode",     "x": 136,  "y": 462, "size": 33, "style": "cream" },
+    { "id": "trigger",      "x": 284,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "repeat",       "x": 373,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "subsong",      "x": 462,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "end",          "x": 550,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "insert",       "x": 637,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "delete",       "x": 722,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "tempoChange",  "x": 809,  "y": 463, "size": 33, "style": "cream" },
+    { "id": "mixChange",    "x": 895,  "y": 463, "size": 33, "style": "cream" },
+
+    { "id": "perfMode",     "x": 136,  "y": 690, "size": 33, "style": "cream" },
+    { "id": "bank",         "x": 137,  "y": 895, "size": 33, "style": "cream" },
+
+    { "id": "pad1", "x": 284, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad2", "x": 373, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad3", "x": 462, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad4", "x": 550, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad5", "x": 637, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad6", "x": 723, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad7", "x": 810, "y": 895, "size": 57, "style": "pad" },
+    { "id": "pad8", "x": 897, "y": 895, "size": 57, "style": "pad" },
+
+    { "id": "tapRepeat",    "x": 1066, "y": 892, "size": 57, "style": "pad" },
+    { "id": "runStop",      "x": 1153, "y": 892, "size": 57, "style": "pad" },
+    { "id": "record",       "x": 1240, "y": 892, "size": 33, "style": "red" }
+  ],
+
+  "leds": [
+    { "id": "sampleLed",  "x": 773, "y": 200 },
+    { "id": "songLed",    "x": 176, "y": 431 },
+    { "id": "segmentLed", "x": 176, "y": 497 },
+    { "id": "tuneDecayLed", "x": 176, "y": 658 },
+    { "id": "mixLed",     "x": 176, "y": 690 },
+    { "id": "multiLed",   "x": 176, "y": 724 },
+    { "id": "bankALed",   "x": 176, "y": 848 },
+    { "id": "bankBLed",   "x": 176, "y": 873 },
+    { "id": "bankCLed",   "x": 176, "y": 918 },
+    { "id": "bankDLed",   "x": 176, "y": 943 },
+    { "id": "recordLed",  "x": 1240, "y": 852 }
+  ],
+
+  "faders": {
+    "x": [284, 373, 462, 550, 637, 723, 809, 896],
+    "top": 597, "bottom": 777,
+    "capWidth": 70, "capHeight": 20,
+    "scaleLeft": 250, "scaleRight": 930, "scaleLines": 10
+  },
+
+  "knobs": [
+    { "id": "gain",             "x": 896,  "y": 232, "size": 50 },
+    { "id": "mixVolume",        "x": 1084, "y": 460, "size": 56 },
+    { "id": "metronomeVolume",  "x": 1199, "y": 460, "size": 56 }
+  ],
+
+  "lcd": {
+    "bezel":  { "x": 1037, "y": 203, "w": 195, "h": 70 },
+    "screen": { "x": 1049, "y": 214, "w": 172, "h": 48 }
+  },
+
+  "lines": [
+    { "x1": 120,  "x2": 318,  "y": 180 },
+    { "x1": 368,  "x2": 566,  "y": 180 },
+    { "x1": 630,  "x2": 698,  "y": 182 },
+    { "x1": 757,  "x2": 953,  "y": 182 },
+    { "x1": 1027, "x2": 1256, "y": 182 },
+    { "x1": 120,  "x2": 950,  "y": 407 },
+    { "x1": 120,  "x2": 950,  "y": 563 },
+    { "x1": 1027, "x2": 1260, "y": 813 }
+  ],
+
+  "triangles": [
+    { "x": 1107, "y": 397, "size": 8, "dir": "left" },
+    { "x": 1174, "y": 397, "size": 8, "dir": "right" }
+  ],
+
+  "text": [
+    { "t": "Set-up",         "x": 120,  "y": 170, "size": 22, "align": "left" },
+    { "t": "Disk",           "x": 368,  "y": 170, "size": 22, "align": "left" },
+    { "t": "Sync",           "x": 630,  "y": 172, "size": 22, "align": "left" },
+    { "t": "Sample",         "x": 757,  "y": 172, "size": 22, "align": "left" },
+    { "t": "Master Control", "x": 1027, "y": 171, "size": 22, "align": "left" },
+    { "t": "Programming",    "x": 120,  "y": 396, "size": 22, "align": "left" },
+    { "t": "Performance",    "x": 120,  "y": 552, "size": 22, "align": "left" },
+
+    { "list": ["11 Multi Pitch", "12 Multi Level", "13 Exit Multi Mode", "14 Dynamic Buttons", "15 Define Mix", "16 Select Mix", "17 Channel Assign", "18 Decay/Tune Select", "19 Loop/Truncate", "20 Delete Sound", "21 1st Song/Step", "22 MIDI Parameters", "23 Special"],
+      "x": 190, "y": 194, "step": 12.2, "size": 9, "align": "left" },
+    { "list": ["1 Save Sequences", "2 Save Sounds", "3 Load Sequences", "4 Load Segment #", "5 Load Sounds", "6 Load Sounds #", "7 Catalog Sequences", "8 Catalog Sounds", "9 Format/Copy Software", "0 Load Sequences and Sounds"],
+      "x": 445, "y": 196, "step": 12.2, "size": 9, "align": "left" },
+    { "list": ["1 Internal", "2 MIDI", "3 SMPTE", "4 Click"],
+      "x": 632, "y": 283, "step": 12.2, "size": 9, "align": "left" },
+    { "list": ["1 VU Mode", "2 Assign Voice", "3 Level", "4 Threshold Set", "5 Sample Length", "6 Re-Sample", "7 Arm Sampling", "9 Force Sampling"],
+      "x": 757, "y": 283, "step": 12.2, "size": 9, "align": "left" },
+
+    { "t": "Gain",   "x": 896,  "y": 283, "size": 9 },
+    { "t": "Tempo",  "x": 1041, "y": 401, "size": 9 },
+    { "t": "Enter",  "x": 1240, "y": 401, "size": 9 },
+    { "t": "Mix",    "x": 1080, "y": 501, "size": 9 },
+    { "t": "Volume", "x": 1080, "y": 513, "size": 9 },
+    { "t": "Metronome", "x": 1199, "y": 501, "size": 9 },
+    { "t": "Volume", "x": 1199, "y": 513, "size": 9 },
+
+    { "t": "1", "x": 1080, "y": 549, "size": 9 },
+    { "t": "2", "x": 1140, "y": 549, "size": 9 },
+    { "t": "3", "x": 1200, "y": 549, "size": 9 },
+    { "t": "4", "x": 1080, "y": 607, "size": 9 },
+    { "t": "5", "x": 1140, "y": 607, "size": 9 },
+    { "t": "6", "x": 1200, "y": 607, "size": 9 },
+    { "t": "7", "x": 1080, "y": 665, "size": 9 },
+    { "t": "8", "x": 1140, "y": 665, "size": 9 },
+    { "t": "9", "x": 1200, "y": 665, "size": 9 },
+    { "t": "No",  "x": 1080, "y": 723, "size": 9 },
+    { "t": "0",   "x": 1140, "y": 723, "size": 9 },
+    { "t": "Yes", "x": 1200, "y": 723, "size": 9 },
+
+    { "t": "Song",    "x": 198, "y": 434, "size": 9 },
+    { "t": "Segment", "x": 205, "y": 501, "size": 9 },
+    { "t": "Trigger", "x": 284, "y": 435, "size": 9 },
+    { "t": "Metronome", "x": 284, "y": 501, "size": 9 },
+    { "t": "Repeat",  "x": 373, "y": 435, "size": 9 },
+    { "t": "Swing",   "x": 373, "y": 501, "size": 9 },
+    { "t": "Subsong", "x": 462, "y": 435, "size": 9 },
+    { "t": "Copy",    "x": 462, "y": 501, "size": 9 },
+    { "t": "End",     "x": 550, "y": 435, "size": 9 },
+    { "t": "Time",    "x": 550, "y": 501, "size": 9 },
+    { "t": "Signature", "x": 550, "y": 513, "size": 9 },
+    { "t": "Insert",  "x": 637, "y": 435, "size": 9 },
+    { "t": "Segment", "x": 637, "y": 501, "size": 9 },
+    { "t": "Length",  "x": 637, "y": 513, "size": 9 },
+    { "t": "Delete",  "x": 722, "y": 435, "size": 9 },
+    { "t": "Erase",   "x": 722, "y": 501, "size": 9 },
+    { "t": "Tempo",   "x": 809, "y": 423, "size": 9 },
+    { "t": "Change",  "x": 809, "y": 435, "size": 9 },
+    { "t": "Auto",    "x": 809, "y": 501, "size": 9 },
+    { "t": "Correct", "x": 809, "y": 513, "size": 9 },
+    { "t": "Mix",     "x": 895, "y": 423, "size": 9 },
+    { "t": "Change",  "x": 895, "y": 435, "size": 9 },
+    { "t": "Step",    "x": 895, "y": 501, "size": 9 },
+    { "t": "Program", "x": 895, "y": 513, "size": 9 },
+
+    { "t": "Tune/Decay", "x": 210, "y": 662, "size": 9 },
+    { "t": "Mix",        "x": 197, "y": 694, "size": 9 },
+    { "t": "Multi Mode", "x": 210, "y": 728, "size": 9 },
+
+    { "t": "A", "x": 194, "y": 852, "size": 9 },
+    { "t": "B", "x": 194, "y": 877, "size": 9 },
+    { "t": "C", "x": 194, "y": 922, "size": 9 },
+    { "t": "D", "x": 194, "y": 947, "size": 9 },
+
+    { "t": "Tap/Repeat",  "x": 1066, "y": 940, "size": 9 },
+    { "t": "Run/Stop",    "x": 1153, "y": 940, "size": 9 },
+    { "t": "Record/Edit", "x": 1240, "y": 940, "size": 9 }
+  ],
+
+  "numberRows": [
+    { "y": 815, "size": 9 },
+    { "y": 940, "size": 9 }
+  ]
+}
