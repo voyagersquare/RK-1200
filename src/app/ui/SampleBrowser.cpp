@@ -1,6 +1,8 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #include "SampleBrowser.h"
 
+#include "../AppFolders.h"
+
 namespace rk
 {
 namespace
@@ -15,11 +17,10 @@ juce::String padLabel (int pad)
     return juce::String::charToString ((juce::juce_wchar) ('A' + padBank (pad))) + juce::String (padChannel (pad) + 1);
 }
 
-/** The folder the browser opened last, shared by every browser in this run. */
-juce::File& lastFolder()
+/** The folder the browser opened last (remembered between runs); first time: Samples. */
+juce::File lastFolder()
 {
-    static juce::File folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    return folder;
+    return AppFolders::lastFolder ("samples", AppFolders::samples());
 }
 } // namespace
 
@@ -171,7 +172,7 @@ void SampleBrowser::fileDoubleClicked (const juce::File& file)
 
 void SampleBrowser::browserRootChanged (const juce::File& newRoot)
 {
-    lastFolder() = newRoot;
+    AppFolders::setLastFolder ("samples", newRoot);
 }
 
 void SampleBrowser::audition (const juce::File& file)
@@ -207,7 +208,7 @@ void SampleBrowser::loadAndClose()
 {
     if (sound == nullptr)
         return;
-    lastFolder() = current.getParentDirectory();
+    AppFolders::setLastFolder ("samples", current.getParentDirectory());
     ctl.firmware().previewSample (nullptr);
     ctl.firmware().sampleImported (pad, sound);
     loaded = true;

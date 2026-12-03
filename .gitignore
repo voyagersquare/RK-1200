@@ -4,3 +4,4 @@
 .vscode/
 *.blend1
 assets/panel/render/_tile_*
+packaging/windows/Output/

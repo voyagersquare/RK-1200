@@ -1,5 +1,27 @@
 # RK-1200 – upute za rad
 
+## Instalacija i mape
+
+Pokreni **RK-1200-Setup-x.y.z.exe**. Instaler:
+- stavlja program u *Program Files*;
+- dodaje ga u izbornik Start i, po želji, na radnu površinu;
+- po želji povezuje `.rk12` projekte s programom, tako da se otvaraju dvoklikom;
+- instalira ove upute;
+- dodaje deinstalaciju u *Postavke → Aplikacije*.
+
+Sve tvoje datoteke spremaju se u **Dokumenti\RK-1200**:
+
+| Mapa | Sadržaj |
+|---|---|
+| `Projects` | projekti (`.rk12`: zvukovi + sekvence) |
+| `Sounds` | kitovi zvukova (Disk 2, `.rk12snd`) |
+| `Sequences` | sekvence i pjesme (Disk 1, `.rk12seq`) |
+| `Exports` | izvezene pjesme i zvukovi (WAV, FLAC, OGG, MP3) |
+| `Samples` | tvoji samplovi; preglednik zvukova ovdje kreće prvi put |
+
+Prozori za spremanje i otvaranje polaze od odgovarajuće mape i pamte gdje si zadnji put bio.
+Deinstalacija ne briše tvoje datoteke.
+
 Sve se radi s prednje ploče, kao na originalu. Tipka otvara izbornik, LCD postavlja pitanje,
 a odgovaraš brojčanom tipkovnicom.
 

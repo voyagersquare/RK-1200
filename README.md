@@ -64,7 +64,10 @@ cmake -S . -B build -A x64
 cmake --build build --config Release
 ```
 
-The program is written to `build/src/app/RK1200_artefacts/Release/RK-1200.exe`. It is a single file
+The program is written to `build/src/app/RK1200_artefacts/Release/RK-1200.exe`. CI also builds a
+Windows installer (`RK-1200-Setup-x.y.z.exe`, Inno Setup script in `packaging/windows`) that
+installs the program, Start-menu shortcuts and the `.rk12` file association. User files go to
+`Documents\RK-1200` (Projects, Sounds, Sequences, Exports, Samples). It is a single file
 with the C runtime linked statically. GitHub Actions builds it on every push; download it from the
 *Artifacts* section of the latest run.
 

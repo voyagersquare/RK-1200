@@ -1,6 +1,7 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
 #include "Controller.h"
 
+#include "AppFolders.h"
 #include "ui/SampleBrowser.h"
 
 namespace rk
@@ -77,10 +78,40 @@ SamplingOptions Controller::samplingOptions() const
     return o;
 }
 
-juce::File Controller::defaultFolder() const
+juce::File Controller::defaultFolder (DiskAction action) const
 {
+    switch (action)
+    {
+        case DiskAction::SaveSounds:
+        case DiskAction::LoadSounds:
+        case DiskAction::LoadSound:
+        case DiskAction::CatalogSounds:
+            return AppFolders::lastFolder ("sounds", AppFolders::sounds());
+        case DiskAction::SaveSequences:
+        case DiskAction::LoadSequences:
+        case DiskAction::LoadSegment:
+        case DiskAction::CatalogSequences:
+            return AppFolders::lastFolder ("sequences", AppFolders::sequences());
+        case DiskAction::SaveAll:
+        case DiskAction::LoadAll:
+        case DiskAction::ImportSample:
+            break;
+    }
     return projectFile.existsAsFile() ? projectFile.getParentDirectory()
-                                      : juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+                                      : AppFolders::lastFolder ("projects", AppFolders::projects());
+}
+
+static const char* folderKind (DiskAction action)
+{
+    switch (action)
+    {
+        case DiskAction::SaveSounds: case DiskAction::LoadSounds: case DiskAction::LoadSound: case DiskAction::CatalogSounds:
+            return "sounds";
+        case DiskAction::SaveSequences: case DiskAction::LoadSequences: case DiskAction::LoadSegment: case DiskAction::CatalogSequences:
+            return "sequences";
+        default:
+            return "projects";
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -103,7 +134,7 @@ void Controller::requestFile (DiskAction action)
                           : action == DiskAction::SaveSequences ? ProjectIO::kSequencesExtension
                                                                 : ProjectIO::kFileExtension;
         const auto name = projectFile != juce::File() ? projectFile.getFileNameWithoutExtension() : juce::String ("Untitled");
-        chooser = std::make_unique<juce::FileChooser> ("Save", defaultFolder().getChildFile (name + ext), juce::String ("*") + ext);
+        chooser = std::make_unique<juce::FileChooser> ("Save", defaultFolder (action).getChildFile (name + ext), juce::String ("*") + ext);
         chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,
                               [this, action, ext] (const juce::FileChooser& fc) {
                                   const auto f = fc.getResult();
@@ -115,7 +146,7 @@ void Controller::requestFile (DiskAction action)
         return;
     }
 
-    chooser = std::make_unique<juce::FileChooser> ("Load", defaultFolder(), ProjectIO::kAllPatterns);
+    chooser = std::make_unique<juce::FileChooser> ("Load", defaultFolder (action), ProjectIO::kAllPatterns);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [this, action] (const juce::FileChooser& fc) {
                               const auto f = fc.getResult();
@@ -128,6 +159,7 @@ void Controller::requestFile (DiskAction action)
 
 void Controller::writeFile (DiskAction action, juce::File file)
 {
+    AppFolders::setLastFolder (folderKind (action), file.getParentDirectory());
     const int parts = action == DiskAction::SaveSounds      ? ProjectIO::Sounds
                       : action == DiskAction::SaveSequences ? ProjectIO::Sequences
                                                             : ProjectIO::All;
@@ -144,6 +176,7 @@ void Controller::writeFile (DiskAction action, juce::File file)
 
 void Controller::readFile (DiskAction action, const juce::File& file)
 {
+    AppFolders::setLastFolder (folderKind (action), file.getParentDirectory());
     auto loaded = std::make_unique<LoadedFile>();
     const auto result = ProjectIO::load (file, *loaded);
     if (result.failed())
@@ -215,7 +248,7 @@ void Controller::exportPadSound (int pad)
     }
 
     chooser = std::make_unique<juce::FileChooser> ("Export sound",
-                                                   juce::File::getSpecialLocation (juce::File::userMusicDirectory)
+                                                   AppFolders::lastFolder ("exports", AppFolders::exports())
                                                        .getChildFile (juce::String (sample->name).trim() + ".wav"),
                                                    "*.wav");
     chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::warnAboutOverwriting,

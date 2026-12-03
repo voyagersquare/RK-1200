@@ -80,7 +80,7 @@ private:
     void setClean (const juce::File& file);
     void writeFile (DiskAction action, juce::File file);
     void readFile (DiskAction action, const juce::File& file);
-    juce::File defaultFolder() const;
+    juce::File defaultFolder (DiskAction action) const;
 
     AudioHost& host;
     Firmware fw;

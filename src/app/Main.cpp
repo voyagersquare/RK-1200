@@ -1,4 +1,5 @@
 // RK-1200 — Copyright (C) 2026 voyagersquare. Licensed under the GNU AGPL v3 (see LICENSE).
+#include "AppFolders.h"
 #include "AudioExport.h"
 #include "AudioHost.h"
 #include "Controller.h"
@@ -229,6 +230,9 @@ public:
         o.osxLibrarySubFolder = "Application Support";
         props.setStorageParameters (o);
 
+        AppFolders::ensureExist(); // Documents/RK-1200 with Projects, Sounds, Sequences, Exports, Samples
+        AppFolders::attachSettings (props.getUserSettings());
+
         host = std::make_unique<AudioHost>();
         std::unique_ptr<juce::XmlElement> deviceState;
         if (auto* settings = props.getUserSettings())
@@ -264,6 +268,7 @@ public:
         }
         window.reset();
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
+        AppFolders::attachSettings (nullptr);
         controller.reset();
         host.reset();
         props.closeFiles();

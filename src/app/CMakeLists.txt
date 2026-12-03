@@ -21,10 +21,12 @@ juce_add_gui_app(RK1200
     COMPANY_NAME "voyagersquare"
     BUNDLE_ID "com.voyagersquare.rk1200"
     VERSION ${PROJECT_VERSION}
+    ICON_BIG "${PROJECT_SOURCE_DIR}/assets/icon/icon.png"
     DOCUMENT_EXTENSIONS rk12)
 
 target_sources(RK1200 PRIVATE
     Main.cpp
+    AppFolders.h     AppFolders.cpp
     AudioHost.h      AudioHost.cpp
     LoopbackCapture.h LoopbackCapture.cpp
     Mp3Encoder.h     Mp3Encoder.cpp

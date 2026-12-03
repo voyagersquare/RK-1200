@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <optional>
 
+#include "AppFolders.h"
 #include "Mp3Encoder.h"
 #include "core/OfflineRender.h"
 
@@ -182,10 +183,9 @@ private:
     double rendered = 0.0;
 };
 
-juce::File& lastExportFolder()
+juce::File lastExportFolder()
 {
-    static juce::File folder = juce::File::getSpecialLocation (juce::File::userMusicDirectory);
-    return folder;
+    return AppFolders::lastFolder ("exports", AppFolders::exports());
 }
 
 std::unique_ptr<juce::FileChooser> exportChooser;
@@ -240,7 +240,7 @@ void showAudioExport (Controller& ctl)
                                         if (file == juce::File())
                                             return;
                                         file = file.withFileExtension (format.extension);
-                                        lastExportFolder() = file.getParentDirectory();
+                                        AppFolders::setLastFolder ("exports", file.getParentDirectory());
                                         (new ExportJob (ctl, req, format, file))->launchThread();
                                     });
     }), true);
