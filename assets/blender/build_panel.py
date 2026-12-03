@@ -375,7 +375,7 @@ for t in L["text"]:
             text(line, t["x"], t["y"] + i * t["step"], t["size"], MAT["print"], align=t.get("align", "left"))
     else:
         text(t["t"], t["x"], t["y"], t["size"], MAT["print"], align=t.get("align", "center"),
-             bold=t["size"] >= 18, condense=0.8 if t["size"] >= 18 else 0.86)
+             bold=t["size"] >= 25, condense=0.8 if t["size"] >= 25 else 0.86)
 
 for tri in L["triangles"]:
     s = D(tri["size"]) / 2
