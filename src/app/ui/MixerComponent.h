@@ -29,6 +29,14 @@ public:
     void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
+    /** The computer keyboard keeps playing the sampler while the mixer has focus. */
+    bool keyPressed (const juce::KeyPress& key) override { return onKey != nullptr && onKey (key); }
+    bool keyStateChanged (bool down) override { return onKeyState != nullptr && onKeyState (down); }
+    std::function<bool (const juce::KeyPress&)> onKey;
+    std::function<bool (bool)> onKeyState;
+    std::function<bool()> isOnTop;
+    std::function<void()> toggleOnTop;
+
 private:
     enum class Kind { Knob, Button, Fader };
 
@@ -126,8 +134,14 @@ public:
     ~MixerWindow() override;
     void closeButtonPressed() override { setVisible (false); }
 
+    MixerComponent& mixer() noexcept { return *mixerComponent; }
+    bool keepsOnTop() const noexcept { return onTop; }
+    void setKeepOnTop (bool shouldStayOnTop);
+
 private:
     juce::PropertiesFile* settings;
+    MixerComponent* mixerComponent = nullptr;
+    bool onTop = true;
 };
 
 } // namespace rk

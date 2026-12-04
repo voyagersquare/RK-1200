@@ -120,6 +120,11 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
 - Dok je miš iznad kontrole, u oblačiću piše njezina točna vrijednost.
 - **Desni klik** na kanal: *Reset*, *Copy* i *Paste* postavki kanala, te *Reset whole console*.
 - Prozor se može povećati i smanjiti, a omjer stranica ostaje isti.
+- Dok je mikser otvoren i aktivan, tipkovnica i dalje svira sampler (`A S D F G H J K`, Space,
+  Z, B…), pa možeš okidati padove i istovremeno namještati mikser.
+- Mikser stoji **iznad** glavnog prozora, pa mišem možeš klikati padove na panelu, a da
+  mikser ne nestane iza njega. To se isključuje desnim klikom na mikser (*Keep mixer window
+  on top*) ili u **View → Keep Mixer on Top**.
 
 ## Prečaci na tipkovnici računala
 
