@@ -133,6 +133,8 @@ void Firmware::resyncEngine()
     postSimple (Command::Type::SetPlayMode, 0.0f, (int) (songMode ? PlayMode::Song : PlayMode::Segment));
     postSimple (Command::Type::SetInputGain, state.inputGainDb);
     postSimple (Command::Type::SetThreshold, state.thresholdDb);
+    for (int i = 0; i < kNumMixerParams; ++i)
+        eng.setMixerParam (i, state.mixer[(size_t) i]);
 
     for (auto& r : retired)
         r.first = eng.uiCommandsPosted();
@@ -170,6 +172,15 @@ void Firmware::clearSound (int pad)
     replaceSample (pad, nullptr);
     state.pads[(size_t) pad].params = PadParams {};
     pushPad (pad);
+}
+
+void Firmware::setMixerParam (int id, float value)
+{
+    if (id < 0 || id >= kNumMixerParams || state.mixer[(size_t) id] == value)
+        return;
+    state.mixer[(size_t) id] = value;
+    eng.setMixerParam (id, value);
+    changed();
 }
 
 void Firmware::loadProject (ProjectState newState, const SequenceStore* sequences)

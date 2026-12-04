@@ -1,0 +1,30 @@
+{
+  "_comment": "Geometry of the mixer window shared by the Blender renderer (assets/blender/build_mixer.py) and the app (src/app/ui/MixerComponent.cpp). Design units, origin top-left.",
+  "design": {
+    "width": 1806,
+    "height": 1100,
+    "mmPerUnit": 0.3
+  },
+  "wear": 0.55,
+  "margin": 5,
+  "strips": 9,
+  "stripWidth": 172,
+  "masterWidth": 248,
+  "fader": {
+    "offset": -22,
+    "top": 850,
+    "bottom": 1060,
+    "capWidth": 40,
+    "capHeight": 30
+  },
+  "masterFader": {
+    "offset": -40,
+    "top": 850,
+    "bottom": 1060
+  },
+  "knob": 40,
+  "button": {
+    "w": 40,
+    "h": 20
+  }
+}

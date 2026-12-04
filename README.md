@@ -32,6 +32,12 @@ instrument and models the parts that give it its sound:
   (shine encoder, LGPL-2), from the File menu or the command line:
   `RK-1200 --render project.rk12 out.mp3 --song 0`.
 
+- **Console:** a mixer window patched like a studio: each individual output feeds a channel strip in
+  the style of a British large-format console (trim, phase, transformer drive, 18/12 dB filters,
+  compressor, expander/gate, E/G-character four-band EQ with PRE DYN, SPLIT and DYN S-C), two aux
+  sends to a reverb and a tempo-synced delay, a stereo bus compressor and VU meters. Unplugging an
+  output returns it to the mono Mix Out, which has a strip of its own.
+
 The front panel is a photographic 3D render made in Blender (see [`assets/blender`](assets/blender)).
 Its look follows the original hardware, but it carries its own branding.
 
@@ -49,7 +55,7 @@ both segment mode and song mode (repeats, sub-songs, trigger, tempo and mix chan
 A complete user guide, in Croatian, is in [`docs/UPUTE.md`](docs/UPUTE.md).
 
 Computer keyboard: `A S D F G H J K` play pads 1–8, `0–9` / `Enter` / arrow keys work the keypad,
-`Space` runs and stops, `Z` records, `X` is Tap/Repeat, `B` changes bank.
+`Space` runs and stops, `Z` records, `X` is Tap/Repeat, `B` changes bank, `M` opens the mixer.
 
 ## Building
 
@@ -90,6 +96,14 @@ all controls for both the 3D model and the hit areas in the app. Then run:
 
 ```bash
 blender -b -P assets/blender/build_panel.py -- --layout assets/panel/layout.json --out assets/panel/render --scale 1.5 --samples 96
+```
+
+The console graphics (plates, knobs, buttons, fader cap) come from
+[`assets/blender/build_mixer.py`](assets/blender/build_mixer.py) and
+[`assets/mixer/mixer_layout.json`](assets/mixer/mixer_layout.json):
+
+```bash
+blender -b -P assets/blender/build_mixer.py -- --layout assets/mixer/mixer_layout.json --out assets/mixer/render --samples 48
 ```
 
 Add `--denoise` with an official Blender build (with OpenImageDenoise) for a cleaner result at fewer

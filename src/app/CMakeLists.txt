@@ -1,6 +1,7 @@
 # Panel images are produced by assets/blender/build_panel.py and committed, so building
 # the application does not need Blender.
 set(RK1200_PANEL_DIR ${PROJECT_SOURCE_DIR}/assets/panel)
+set(RK1200_MIXER_DIR ${PROJECT_SOURCE_DIR}/assets/mixer)
 
 juce_add_binary_data(RK1200Assets
     HEADER_NAME RK1200Assets.h
@@ -14,7 +15,21 @@ juce_add_binary_data(RK1200Assets
         ${RK1200_PANEL_DIR}/render/fader_cap.png
         ${RK1200_PANEL_DIR}/render/knob_gain.png
         ${RK1200_PANEL_DIR}/render/knob_mixVolume.png
-        ${RK1200_PANEL_DIR}/render/knob_metronomeVolume.png)
+        ${RK1200_PANEL_DIR}/render/knob_metronomeVolume.png
+        ${RK1200_MIXER_DIR}/mixer_layout.json
+        ${RK1200_MIXER_DIR}/render/mixer_console.jpg
+        ${RK1200_MIXER_DIR}/render/mixer_fader_cap.png
+        ${RK1200_MIXER_DIR}/render/mixer_button_grey_up.png
+        ${RK1200_MIXER_DIR}/render/mixer_button_grey_down.png
+        ${RK1200_MIXER_DIR}/render/mixer_button_red_up.png
+        ${RK1200_MIXER_DIR}/render/mixer_button_red_down.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_grey.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_white.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_red.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_green.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_blue.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_brown.png
+        ${RK1200_MIXER_DIR}/render/mixer_knob_black.png)
 
 juce_add_gui_app(RK1200
     PRODUCT_NAME "RK-1200"
@@ -38,6 +53,7 @@ target_sources(RK1200 PRIVATE
     ui/RkLookAndFeel.h
     ui/PanelComponent.h  ui/PanelComponent.cpp
     ui/StepEditor.h      ui/StepEditor.cpp
+    ui/MixerComponent.h  ui/MixerComponent.cpp
     ui/SampleBrowser.h   ui/SampleBrowser.cpp)
 
 target_compile_definitions(RK1200 PRIVATE

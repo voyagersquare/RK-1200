@@ -33,6 +33,7 @@ struct ProjectState
     int smpteFps = 25;            ///< Sync 3
     int smpteStart = 90000;       ///< Sync 3: start point in frames (01:00:00:00 at 25 fps)
     int clickTicks = kPpqn;       ///< Sync 4: sequencer ticks per incoming click
+    MixerSettings mixer = defaultMixerSettings(); ///< the outboard console
 
     /** Memory in use, counting a sound shared by several pads once. */
     double totalSampleSeconds() const

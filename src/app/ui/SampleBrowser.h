@@ -23,11 +23,15 @@ public:
 
 private:
     void selectionChanged() override;
-    void fileClicked (const juce::File&, const juce::MouseEvent&) override {}
+    void fileClicked (const juce::File& file, const juce::MouseEvent& e) override;
+    void mouseDown (const juce::MouseEvent& e) override;
     void fileDoubleClicked (const juce::File& file) override;
     void browserRootChanged (const juce::File& newRoot) override;
 
     void audition (const juce::File& file);
+    void showFavourites();
+    void showListMenu();
+    void openFolder (const juce::File& folder);
     void play();
     void loadAndClose();
     void close();
@@ -38,12 +42,14 @@ private:
     juce::WildcardFileFilter filter { "*.wav;*.aif;*.aiff;*.flac;*.ogg", "*", "Audio files" };
     juce::FileBrowserComponent browser;
     juce::ToggleButton autoplay { "Autoplay" };
-    juce::TextButton playButton { "Play" }, loadButton, cancelButton { "Cancel" };
+    juce::TextButton playButton { "Play" }, favouritesButton { "FAVORITES" }, loadButton, cancelButton { "Cancel" };
     juce::Label info;
 
     juce::File current;
     SamplePtr sound;
     bool loaded = false;
+    juce::File menuTarget;        ///< folder a right-click menu acts on
+    bool menuPending = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SampleBrowser)
 };

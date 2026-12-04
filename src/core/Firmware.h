@@ -105,6 +105,10 @@ public:
     void loadProject (ProjectState newState, const SequenceStore* sequences);
     void replaceSample (int pad, SamplePtr sample);
     void clearSound (int pad);
+
+    /** The outboard console (mixer window). */
+    float mixerParam (int id) const noexcept { return id >= 0 && id < kNumMixerParams ? state.mixer[(size_t) id] : 0.0f; }
+    void setMixerParam (int id, float value);
     void resyncEngine();
     void message (const std::string& line1, const std::string& line2 = {}, int ms = 1400);
 

@@ -8,7 +8,9 @@ src/core/      Plain C++17, no JUCE. Unit-tested by tests/CoreTests.cpp.
   Dsp.*          Ladder (SSM2044-style) filter, one-pole, FIR decimator
   Sequence.*     Segments (patterns), song steps, quantise and swing
   Input.*        SMPTE/LTC decoder (and encoder for tests), click detector
-  Engine.*       Voices, channel filters, mixer, oversampling, sequencer clock, song
+  Mixer.*        The outboard console: channel strips (filters, dynamics, E/G EQ), aux
+                 reverb and delay, bus compressor. Parameters are one flat float array
+  Engine.*       Voices, channel filters, output stage, oversampling, sequencer clock, song
                  state machine, note repeat, MIDI clock
   ProjectState.h Pads, channels and settings saved with a project
   Firmware.*     The front-panel "operating system": menus, LCD, LEDs, keypad, faders.
@@ -21,9 +23,11 @@ src/app/       JUCE desktop application
   ui/PanelComponent.*  Draws the photographic panel, handles mouse/keyboard/drag & drop
   ui/LcdFont.h         5×7 dot-matrix character set for the LCD
   ui/StepEditor.*      Step programming grid
+  ui/MixerComponent.*  The console window (drawn from assets/mixer renders)
 assets/panel/layout.json   Geometry of every control (design units, 1382 × 1073)
 assets/blender/            Procedural Blender model + renderer for the panel
 assets/panel/render/       Rendered layers embedded in the executable
+assets/mixer/              Console geometry (mixer_layout.json) and its Blender renders
 ```
 
 ## Threads
@@ -33,6 +37,10 @@ assets/panel/render/       Rendered layers embedded in the executable
 | Message (UI) | `ProjectState`, panel state | `Engine::postFromUi` (SPSC queue) |
 | MIDI input | nothing | `Engine::postFromMidi` (second SPSC queue) |
 | Audio | voices, transport | publishes `EngineStatus` atomics |
+
+Console settings are a bank of atomic floats (`Engine::setMixerParam`); the audio thread copies the
+bank and recalculates the strips only when a version counter has moved, at the start of a block.
+Meters come back through `MixerMeters` atomics.
 
 The sequence data (`SequenceStore`) is shared under a spin lock. Critical sections are short, and storage
 is fixed-size (2048 events per segment), so recording on the audio thread never allocates.
@@ -47,9 +55,12 @@ replacement. This means the audio thread never frees memory and never reads free
 pad trigger ─► voice (ZOH read of 12-bit data at 26.04 kHz × 2^(tune/12))
             ─► decay envelope
             ─► channel filter  [1-2 pitch-tracking ladder · 3-6 fixed ladder · 7-8 open]
-            ─► fader, pan ─► mix
+            ─► fader ─► output stage (soft saturation when pushed)
    (all of the above at 4× the host rate)
-            ─► 128-tap FIR decimator ─► output
+            ─► one 128-tap FIR decimator per individual output
+            ─► console: IND OUT plugged → own strip, else Mix Out strip
+                 strip: trim/Ø/XFMR ─► [SPLIT filters] ─► dynamics ⇄ EQ (PRE DYN / DYN S-C) ─► fader, pan, aux
+            ─► + reverb / delay returns ─► bus compressor ─► master ─► output
 ```
 
 Because the voices and filters run oversampled, the aliasing and imaging from zero-order-hold playback
@@ -83,5 +94,4 @@ line up exactly.
 ## Roadmap
 
 * Individual channel outputs to multi-output audio interfaces
-* Rendering a song or segment to WAV
 * Calibrating the filters and the output stage against recordings of the hardware

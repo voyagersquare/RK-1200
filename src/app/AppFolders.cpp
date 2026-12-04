@@ -32,4 +32,41 @@ void setLastFolder (const juce::String& kind, const juce::File& folder)
         store->setValue ("folder_" + kind, folder.getFullPathName());
 }
 
+juce::Array<juce::File> favourites()
+{
+    juce::Array<juce::File> result;
+    if (store != nullptr)
+        for (const auto& path : juce::StringArray::fromLines (store->getValue ("favourites")))
+            if (path.isNotEmpty())
+                result.add (juce::File (path));
+    return result;
+}
+
+static void saveFavourites (const juce::Array<juce::File>& list)
+{
+    if (store == nullptr)
+        return;
+    juce::StringArray paths;
+    for (const auto& f : list)
+        paths.add (f.getFullPathName());
+    store->setValue ("favourites", paths.joinIntoString ("\n"));
+}
+
+void addFavourite (const juce::File& folder)
+{
+    auto list = favourites();
+    if (folder.isDirectory() && ! list.contains (folder))
+    {
+        list.add (folder);
+        saveFavourites (list);
+    }
+}
+
+void removeFavourite (const juce::File& folder)
+{
+    auto list = favourites();
+    list.removeAllInstancesOf (folder);
+    saveFavourites (list);
+}
+
 } // namespace rk::AppFolders

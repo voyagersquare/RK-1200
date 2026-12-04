@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(RK1200 VERSION 0.2.1 LANGUAGES C CXX)
+project(RK1200 VERSION 0.3.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,7 @@ add_library(rk1200_core STATIC
     src/core/Dsp.h          src/core/Dsp.cpp
     src/core/Sequence.h     src/core/Sequence.cpp
     src/core/Input.h        src/core/Input.cpp
+    src/core/Mixer.h        src/core/Mixer.cpp
     src/core/Engine.h       src/core/Engine.cpp
     src/core/ProjectState.h
     src/core/Firmware.h     src/core/Firmware.cpp

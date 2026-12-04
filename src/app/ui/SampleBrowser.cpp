@@ -49,6 +49,13 @@ SampleBrowser::SampleBrowser (Controller& c, int p)
     playButton.onClick = [this] { play(); };
     addAndMakeVisible (playButton);
 
+    favouritesButton.setTooltip ("Favourite sample folders. Right-click a folder in the list to add it.");
+    favouritesButton.onClick = [this] { showFavourites(); };
+    addAndMakeVisible (favouritesButton);
+
+    // Right-clicks anywhere in the file list (also on empty space) open the folder menu.
+    browser.addMouseListener (this, true);
+
     loadButton.setButtonText ("Load into " + padLabel (pad));
     loadButton.onClick = [this] { loadAndClose(); };
     loadButton.setEnabled (false);
@@ -66,6 +73,7 @@ SampleBrowser::SampleBrowser (Controller& c, int p)
 
 SampleBrowser::~SampleBrowser()
 {
+    browser.removeMouseListener (this);
     browser.removeListener (this);
     ctl.firmware().previewSample (nullptr);
     if (! loaded)
@@ -108,7 +116,9 @@ void SampleBrowser::resized()
     loadButton.setBounds (buttons.removeFromRight (240));
     playButton.setBounds (buttons.removeFromLeft (130));
     buttons.removeFromLeft (16);
-    autoplay.setBounds (buttons.removeFromLeft (220));
+    autoplay.setBounds (buttons.removeFromLeft (200));
+    buttons.removeFromLeft (12);
+    favouritesButton.setBounds (buttons.removeFromLeft (200));
 }
 
 void SampleBrowser::paint (juce::Graphics& g)
@@ -158,6 +168,120 @@ void SampleBrowser::selectionChanged()
     const auto f = browser.getSelectedFile (0);
     if (f.existsAsFile() && f != current)
         audition (f);
+}
+
+void SampleBrowser::fileClicked (const juce::File& file, const juce::MouseEvent& e)
+{
+    if (! e.mods.isPopupMenu())
+        return;
+    // A right-clicked folder is the one to add; for a file, the folder it is in.
+    menuTarget = file.isDirectory() ? file : file.getParentDirectory();
+    if (! menuPending)
+    {
+        menuPending = true;
+        juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SampleBrowser> (this)] {
+            if (safe != nullptr)
+                safe->showListMenu();
+        });
+    }
+}
+
+void SampleBrowser::mouseDown (const juce::MouseEvent& e)
+{
+    // Right-click on empty space in the list: act on the folder being shown.
+    if (! e.mods.isPopupMenu() || menuPending)
+        return;
+    menuTarget = browser.getRoot();
+    menuPending = true;
+    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<SampleBrowser> (this)] {
+        if (safe != nullptr)
+            safe->showListMenu();
+    });
+}
+
+void SampleBrowser::showListMenu()
+{
+    menuPending = false;
+    const auto folder = menuTarget.isDirectory() ? menuTarget : browser.getRoot();
+    const bool already = AppFolders::favourites().contains (folder);
+
+    juce::PopupMenu m;
+    m.addSectionHeader (folder.getFileName().isNotEmpty() ? folder.getFileName() : folder.getFullPathName());
+    m.addItem (1, "Add folder to favorites", ! already);
+    m.addItem (2, "Remove folder from favorites", already);
+    if (folder != browser.getRoot())
+        m.addItem (3, "Open folder");
+    m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(),
+                     [safe = juce::Component::SafePointer<SampleBrowser> (this), folder] (int r) {
+                         if (safe == nullptr)
+                             return;
+                         if (r == 1)
+                         {
+                             AppFolders::addFavourite (folder);
+                             safe->info.setText ("Added to favorites: " + folder.getFullPathName(), juce::dontSendNotification);
+                         }
+                         if (r == 2)
+                         {
+                             AppFolders::removeFavourite (folder);
+                             safe->info.setText ("Removed from favorites: " + folder.getFullPathName(), juce::dontSendNotification);
+                         }
+                         if (r == 3)
+                             safe->openFolder (folder);
+                     });
+}
+
+void SampleBrowser::showFavourites()
+{
+    const auto builtIn = AppFolders::samples();
+    auto favs = AppFolders::favourites();
+    favs.removeAllInstancesOf (builtIn); // always listed first anyway
+
+    juce::PopupMenu m;
+    m.addSectionHeader ("Favorite folders");
+    m.addItem (1, "RK-1200 Samples  (" + builtIn.getFullPathName() + ")");
+    for (int i = 0; i < favs.size(); ++i)
+    {
+        const auto& f = favs.getReference (i);
+        const auto name = f.getFileName().isNotEmpty() ? f.getFileName() : f.getFullPathName();
+        m.addItem (100 + i, name + "  (" + f.getFullPathName() + ")", f.isDirectory());
+    }
+    if (favs.isEmpty())
+        m.addItem (-1, "(right-click a folder in the list to add it)", false);
+
+    m.addSeparator();
+    m.addItem (2, "Add current folder to favorites", ! favs.contains (browser.getRoot()) && browser.getRoot() != builtIn);
+    if (! favs.isEmpty())
+    {
+        juce::PopupMenu remove;
+        for (int i = 0; i < favs.size(); ++i)
+            remove.addItem (500 + i, favs.getReference (i).getFullPathName());
+        m.addSubMenu ("Remove from favorites", remove);
+    }
+
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&favouritesButton),
+                     [safe = juce::Component::SafePointer<SampleBrowser> (this), favs, builtIn] (int r) {
+                         if (safe == nullptr || r <= 0)
+                             return;
+                         if (r == 1)
+                             safe->openFolder (builtIn);
+                         else if (r == 2)
+                         {
+                             AppFolders::addFavourite (safe->browser.getRoot());
+                             safe->info.setText ("Added to favorites: " + safe->browser.getRoot().getFullPathName(), juce::dontSendNotification);
+                         }
+                         else if (r >= 500)
+                             AppFolders::removeFavourite (favs[r - 500]);
+                         else if (r >= 100)
+                             safe->openFolder (favs[r - 100]);
+                     });
+}
+
+void SampleBrowser::openFolder (const juce::File& folder)
+{
+    if (! folder.isDirectory())
+        return;
+    browser.setRoot (folder);
+    AppFolders::setLastFolder ("samples", folder);
 }
 
 void SampleBrowser::fileDoubleClicked (const juce::File& file)

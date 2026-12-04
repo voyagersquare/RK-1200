@@ -633,6 +633,27 @@ void testSyncMenus()
     CHECK (r.engine.status().syncMode.load() == (int) rk::SyncMode::Internal);
 }
 
+
+void testMixerSettings()
+{
+    Rig rig;
+    using namespace rk;
+    const int id = stripParam (2, StripParam::HfGain);
+    const int before = rig.host.changes;
+    rig.fw.setMixerParam (id, 6.0f);
+    CHECK (rig.fw.mixerParam (id) == 6.0f);
+    CHECK (rig.engine.mixerParam (id) == 6.0f);
+    CHECK (rig.host.changes > before);   // the project is now unsaved
+
+    // A loaded project brings its console settings to the engine.
+    ProjectState loaded;
+    loaded.mixer[(size_t) masterParam (MasterParam::Fader)] = -6.0f;
+    rig.fw.loadProject (loaded, nullptr);
+    rig.settle();
+    CHECK (rig.engine.mixerParam (masterParam (MasterParam::Fader)) == -6.0f);
+    CHECK (rig.engine.mixerParam (id) == 0.0f);
+}
+
 } // namespace
 
 int main()
@@ -655,6 +676,7 @@ int main()
         { "sync menus", testSyncMenus },
         { "sampling source", testSamplingSource },
         { "record progress line", testRecordProgressLine },
+        { "mixer settings", testMixerSettings },
     };
 
     for (const auto& [name, fn] : tests)

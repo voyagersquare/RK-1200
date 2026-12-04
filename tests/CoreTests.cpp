@@ -760,6 +760,278 @@ void testPerformance()
     CHECK (factor > 5.0);
 }
 
+// ---------------------------------------------------------------------------
+// Console
+// ---------------------------------------------------------------------------
+
+using rk::StripParam;
+using rk::MasterParam;
+
+/** Runs `in` on sampler channel `ch` through a mixer with `settings`; returns L (and R). */
+std::vector<float> mix (rk::MixerSettings settings, int ch, const std::vector<float>& in,
+                        std::vector<float>* right = nullptr, double tempo = 120.0, rk::Mixer** keep = nullptr)
+{
+    static rk::Mixer m; // large buffers: keep one around
+    m.prepare (48000.0);
+    m.setTempo (tempo);
+    m.update (settings);
+    m.reset();
+    std::vector<float> l (in.size()), r (in.size());
+    float frame[rk::kNumChannels] = {};
+    for (size_t i = 0; i < in.size(); ++i)
+    {
+        frame[ch] = in[i];
+        m.processFrame (frame, l[i], r[i]);
+    }
+    if (right != nullptr)
+        *right = r;
+    if (keep != nullptr)
+        *keep = &m;
+    return l;
+}
+
+double db (double ratio) { return 20.0 * std::log10 (std::max (ratio, 1.0e-12)); }
+
+void testMixerParams()
+{
+    using namespace rk;
+    CHECK (kNumMixerParams == kNumStrips * kStripParams + kMasterParams);
+    CHECK (formatMixerParam (stripParam (0, StripParam::Ratio), 21.0f) == "inf:1");
+    CHECK (formatMixerParam (stripParam (3, StripParam::Fader), -90.0f) == "-inf dB");
+    CHECK (formatMixerParam (masterParam (MasterParam::DelayTime), 3.0f) == "1/8D");
+    CHECK (formatMixerParam (stripParam (0, StripParam::Pan), -0.5f) == "L50");
+    for (float pos : { 0.0f, 0.2f, 0.5f, 0.72f, 0.9f, 1.0f })
+    {
+        CHECK (std::fabs (faderDbToPosition (faderPositionToDb (pos)) - pos) < 1.0e-4f);
+        for (int id : { stripParam (1, StripParam::HfFreq), stripParam (1, StripParam::Ratio),
+                        stripParam (1, StripParam::CompThreshold), masterParam (MasterParam::BusThreshold) })
+            CHECK (std::fabs (mixerParamToPosition (id, mixerPositionToParam (id, pos)) - pos) < 1.0e-4f);
+    }
+    CHECK (std::fabs (faderPositionToDb (0.72f)) < 0.01f);
+    // Thresholds: clockwise lowers them.
+    CHECK (mixerPositionToParam (stripParam (0, StripParam::CompThreshold), 1.0f) == -20.0f);
+}
+
+void testMixerFlat()
+{
+    using namespace rk;
+    std::vector<float> r;
+    const auto in = sine (1000.0, 48000.0, 0.5, 0.5f);
+    const auto l = mix (defaultMixerSettings(), 0, in, &r);
+    // Centre pan, unity fader: each side carries the input level.
+    CHECK (std::fabs (db (rms (l, 4800) / rms (in, 4800))) < 0.1);
+    CHECK (std::fabs (db (rms (r, 4800) / rms (in, 4800))) < 0.1);
+
+    auto s = defaultMixerSettings();
+    s[(size_t) stripParam (0, StripParam::Pan)] = -1.0f;
+    const auto hardLeft = mix (s, 0, in, &r);
+    CHECK (rms (r, 4800) < 1.0e-4);
+    CHECK (std::fabs (db (rms (hardLeft, 4800) / rms (in, 4800)) - 3.01) < 0.1); // -3 dB pan law, centre = 0 dB
+}
+
+void testMixerFiltersAndEq()
+{
+    using namespace rk;
+    auto s = defaultMixerSettings();
+    s[(size_t) stripParam (2, StripParam::Hpf)] = 200.0f;
+    const auto low = sine (50.0, 48000.0, 1.0);
+    const auto out = mix (s, 2, low);
+    std::printf ("  HPF 200 Hz at 50 Hz: %.1f dB\n", db (rms (out, 24000) / rms (low, 24000)));
+    CHECK (db (rms (out, 24000) / rms (low, 24000)) < -25.0);
+
+    s = defaultMixerSettings();
+    s[(size_t) stripParam (2, StripParam::LmfGain)] = 12.0f;
+    s[(size_t) stripParam (2, StripParam::LmfFreq)] = 1000.0f;
+    const auto mid = sine (1000.0, 48000.0, 0.5, 0.1f);
+    const double gain = db (rms (mix (s, 2, mid), 4800) / rms (mid, 4800));
+    std::printf ("  LMF +12 dB at 1 kHz: %.2f dB\n", gain);
+    CHECK (std::fabs (gain - 12.0) < 0.3);
+
+    // EQ IN off: flat again.
+    s[(size_t) stripParam (2, StripParam::EqIn)] = 0.0f;
+    CHECK (std::fabs (db (rms (mix (s, 2, mid), 4800) / rms (mid, 4800))) < 0.1);
+
+    // DYN S-C: the EQ shapes only the side-chain, the audio stays flat.
+    s[(size_t) stripParam (2, StripParam::EqIn)] = 1.0f;
+    s[(size_t) stripParam (2, StripParam::DynSc)] = 1.0f;
+    CHECK (std::fabs (db (rms (mix (s, 2, mid), 4800) / rms (mid, 4800))) < 0.1);
+
+    // HF shelf, both characters.
+    for (float black : { 0.0f, 1.0f })
+    {
+        s = defaultMixerSettings();
+        s[(size_t) stripParam (2, StripParam::HfGain)] = -10.0f;
+        s[(size_t) stripParam (2, StripParam::HfFreq)] = 3000.0f;
+        s[(size_t) stripParam (2, StripParam::EqBlack)] = black;
+        const auto hi = sine (14000.0, 48000.0, 0.5, 0.1f);
+        const double g = db (rms (mix (s, 2, hi), 4800) / rms (hi, 4800));
+        CHECK (std::fabs (g + 10.0) < 1.0);
+    }
+}
+
+void testMixerDynamics()
+{
+    using namespace rk;
+    rk::Mixer* m = nullptr;
+    auto s = defaultMixerSettings();
+    s[(size_t) stripParam (0, StripParam::CompIn)] = 1.0f;
+    s[(size_t) stripParam (0, StripParam::CompThreshold)] = -20.0f;
+    s[(size_t) stripParam (0, StripParam::Ratio)] = 21.0f; // limiter
+    const auto loud = sine (200.0, 48000.0, 1.0, 1.0f);
+    const auto out = mix (s, 0, loud, nullptr, 120.0, &m);
+    MixerMeters meters;
+    m->publish (meters);
+    const double change = db (rms (out, 24000) / rms (loud, 24000));
+    std::printf ("  compressor -20 dB, inf:1: %.1f dB, GR %.1f dB\n", change, meters.compGr[0].load());
+    CHECK (change < -6.0 && change > -14.0); // 20 dB reduction, partly made up again
+    CHECK (meters.compGr[0].load() > 17.0f);
+
+    // Gate: a quiet signal under the threshold is pulled down by the range.
+    s = defaultMixerSettings();
+    s[(size_t) stripParam (0, StripParam::GateIn)] = 1.0f;
+    s[(size_t) stripParam (0, StripParam::GateMode)] = 1.0f;
+    s[(size_t) stripParam (0, StripParam::GateThreshold)] = -10.0f;
+    s[(size_t) stripParam (0, StripParam::GateRange)] = 40.0f;
+    s[(size_t) stripParam (0, StripParam::GateRelease)] = 0.1f;
+    const auto quiet = sine (200.0, 48000.0, 1.5, 0.05f);
+    const double gated = db (rms (mix (s, 0, quiet), 48000) / rms (quiet, 48000));
+    std::printf ("  gate: %.1f dB\n", gated);
+    CHECK (gated < -35.0);
+    // … and a loud one passes.
+    CHECK (std::fabs (db (rms (mix (s, 0, loud), 24000) / rms (loud, 24000))) < 0.5);
+}
+
+void testMixerRouting()
+{
+    using namespace rk;
+    const auto in = sine (440.0, 48000.0, 0.3, 0.5f);
+
+    // Solo strip 2: strip 1 goes quiet.
+    auto s = defaultMixerSettings();
+    s[(size_t) stripParam (1, StripParam::Solo)] = 1.0f;
+    CHECK (rms (mix (s, 0, in), 4800) < 1.0e-4);
+    CHECK (rms (mix (s, 1, in), 4800) > 0.3);
+
+    // Cut.
+    s = defaultMixerSettings();
+    s[(size_t) stripParam (4, StripParam::Cut)] = 1.0f;
+    CHECK (rms (mix (s, 4, in), 4800) < 1.0e-4);
+
+    // An unplugged individual output lands on the Mix Out strip.
+    s = defaultMixerSettings();
+    s[(size_t) stripParam (5, StripParam::Plugged)] = 0.0f;
+    s[(size_t) stripParam (5, StripParam::Fader)] = -90.0f;  // its own strip no longer matters
+    CHECK (rms (mix (s, 5, in), 4800) > 0.3);
+    s[(size_t) stripParam (kMixOutStrip, StripParam::Cut)] = 1.0f;
+    CHECK (rms (mix (s, 5, in), 4800) < 1.0e-4);
+}
+
+void testMixerEffects()
+{
+    using namespace rk;
+    std::vector<float> impulse (48000 * 2, 0.0f), r;
+    impulse[0] = 1.0f;
+
+    // Delay at 120 BPM, 1/4: the first echo is 0.5 s later on the left, then bounces right.
+    auto s = defaultMixerSettings();
+    s[(size_t) stripParam (0, StripParam::Aux2)] = 1.0f;
+    s[(size_t) masterParam (MasterParam::DelayTime)] = 5.0f;
+    s[(size_t) masterParam (MasterParam::DelayReturn)] = 1.0f;
+    s[(size_t) stripParam (0, StripParam::Cut)] = 0.0f;
+    const auto l = mix (s, 0, impulse, &r, 120.0);
+    auto loudest = [] (const std::vector<float>& v, size_t from, size_t to) {
+        size_t at = from;
+        for (size_t i = from; i < to; ++i)
+            if (std::fabs (v[i]) > std::fabs (v[at]))
+                at = i;
+        return at;
+    };
+    const size_t echo = loudest (l, 1000, 40000);
+    std::printf ("  delay echo at %.3f s (left), %.3f s (right)\n", echo / 48000.0, loudest (r, 30000, 90000) / 48000.0);
+    CHECK (echo > 23900 && echo < 24100);
+    CHECK (std::fabs ((double) loudest (r, 30000, 90000) - 48000.0) < 200.0);
+
+    // Reverb: a tail long after the dry hit.
+    s = defaultMixerSettings();
+    s[(size_t) stripParam (0, StripParam::Aux1)] = 1.0f;
+    const auto wet = mix (s, 0, impulse, &r);
+    CHECK (rms (wet, 9600) > 1.0e-4);
+    CHECK (rms (r, 9600) > 1.0e-4);
+
+    // Bus compressor squeezes a loud mix.
+    s = defaultMixerSettings();
+    s[(size_t) masterParam (MasterParam::BusIn)] = 1.0f;
+    s[(size_t) masterParam (MasterParam::BusThreshold)] = -20.0f;
+    const auto loud = sine (200.0, 48000.0, 1.0, 1.0f);
+    CHECK (db (rms (mix (s, 0, loud), 24000) / rms (loud, 24000)) < -6.0);
+}
+
+void testEngineThroughMixer()
+{
+    // A pad on channel 1 is silenced by strip 1's fader, and the meters see it.
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.assign (26040, 0);
+    for (size_t i = 0; i < s->pcm.size(); ++i)
+        s->pcm[i] = (int16_t) (1500.0 * std::sin ((double) i * 0.1));
+    auto c = cmd (rk::Command::Type::SetSample, 0);
+    c.sample = s.get();
+    e.postFromUi (c);
+    e.postFromUi (cmd (rk::Command::Type::TriggerPad, 0));
+    const auto on = render (e, 4800);
+    CHECK (rms (on, 480) > 0.05);
+    CHECK (e.mixerMeters().level[0].load() > 0.05f);
+
+    e.setMixerParam (rk::stripParam (0, StripParam::Fader), -90.0f);
+    render (e, 9600); // fader glide
+    const auto off = render (e, 4800);
+    CHECK (rms (off) < 1.0e-4);
+}
+
+void testMixerPerformance()
+{
+    // Every strip with filters, both dynamics, EQ and sends, plus reverb, delay and bus comp.
+    rk::Engine e;
+    e.prepare (48000.0);
+    using namespace rk;
+    for (int st = 0; st < kNumStrips; ++st)
+    {
+        e.setMixerParam (stripParam (st, StripParam::Hpf), 80.0f);
+        e.setMixerParam (stripParam (st, StripParam::Lpf), 12000.0f);
+        e.setMixerParam (stripParam (st, StripParam::CompIn), 1.0f);
+        e.setMixerParam (stripParam (st, StripParam::GateIn), 1.0f);
+        e.setMixerParam (stripParam (st, StripParam::Drive), 1.0f);
+        e.setMixerParam (stripParam (st, StripParam::HmfGain), 4.0f);
+        e.setMixerParam (stripParam (st, StripParam::Aux1), 0.5f);
+        e.setMixerParam (stripParam (st, StripParam::Aux2), 0.5f);
+    }
+    e.setMixerParam (masterParam (MasterParam::BusIn), 1.0f);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.resize (26040);
+    for (size_t i = 0; i < s->pcm.size(); ++i)
+        s->pcm[i] = (int16_t) (1500.0 * std::sin ((double) i * 0.05));
+    for (int p = 0; p < 8; ++p)
+    {
+        auto c = cmd (rk::Command::Type::SetSample, p);
+        c.sample = s.get();
+        e.postFromUi (c);
+    }
+    std::vector<float> l (512), r (512);
+    const int blocks = 48000 * 10 / 512;
+    const auto start = std::chrono::steady_clock::now();
+    for (int b = 0; b < blocks; ++b)
+    {
+        if (b % 90 == 0)
+            for (int p = 0; p < 8; ++p)
+                e.postFromUi (cmd (rk::Command::Type::TriggerPad, p));
+        e.process (l.data(), r.data(), 512);
+    }
+    const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - start).count();
+    std::printf ("  full console: %.1fx real time (%.1f%% of one core)\n", 10.0 / secs, 10.0 * secs);
+    CHECK (10.0 / secs > 4.0);
+}
+
 } // namespace
 
 int main()
@@ -787,6 +1059,14 @@ int main()
         { "preview voice", testPreviewVoice },
         { "offline render", testOfflineRender },
         { "performance", testPerformance },
+        { "mixer parameters", testMixerParams },
+        { "mixer flat", testMixerFlat },
+        { "mixer filters and eq", testMixerFiltersAndEq },
+        { "mixer dynamics", testMixerDynamics },
+        { "mixer routing", testMixerRouting },
+        { "mixer effects", testMixerEffects },
+        { "engine through mixer", testEngineThroughMixer },
+        { "mixer performance", testMixerPerformance },
     };
 
     for (const auto& [name, fn] : tests)

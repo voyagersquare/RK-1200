@@ -60,6 +60,67 @@ RK-1200.exe --render projekt.rk12 pjesma.mp3 --song 0
 RK-1200.exe --render projekt.rk12 beat.wav --segment 3 --loops 4 --rate 48000
 ```
 
+## Mikser (konzola)
+
+Tipka **Mixer** na panelu (ispod gumba Gain), tipka `M` ili **View → Mixer (Console)** otvara
+mikser u zasebnom prozoru. Sampler je spojen kao u studiju: svaki od 8 pojedinačnih izlaza
+(*Individual Outputs*) ide na svoj kanal konzole, u stilu britanskih velikih konzola (serija 4000 E/G).
+Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjesme (WAV/MP3).
+
+**Usmjeravanje (kao na pravom uređaju)**
+- Faderi na sampleru i dalje postavljaju razinu svakog izlaza **prije** miksera. Kad ih jako
+  pogurneš, izlazni stupanj se blago zasiti i zvuk dobije toplinu i „punch”.
+- **IND OUT** (gore desno na kanalu): upaljeno znači da je kabel u pojedinačnom izlazu i kanal ide
+  na svoj kanal miksera. Kad ga ugasiš, kanal se vraća u mono **Mix Out** i čuje se na
+  devetom kanalu **MIX** (kao kad izvučeš kabel iz pojedinačnog izlaza).
+- Ispod broja kanala piše koji filter taj izlaz ima na sampleru: **1–2** dinamički filter
+  (SSM2044, prati visinu tona), **3–6** fiksni filter, **7–8** bez filtera.
+
+**Kanal (odozgo prema dolje)**
+- **INPUT**: **LINE** pojačanje ulaza (±20 dB), **Ø** okreće fazu, **XFMR** dodaje zasićenje
+  ulaznog transformatora.
+- **FILTERS**: **HPF** 16–350 Hz (18 dB/okt), **LPF** 22–3 kHz (12 dB/okt). Krajnji položaj gumba
+  isključuje filter. **FLT IN** uključuje filtre, a **SPLIT** ih premješta na sam početak lanca,
+  ispred dinamike, pa niske frekvencije ne okidaju kompresor.
+- **COMPRESSOR**:
+  - **RATIO** 1:1 … ∞:1 (limiter), **THRESH** +10 … −20 dB, **RELEASE** 0,1–4 s.
+  - **F.ATK** daje brzi napad, a **CMP IN** uključuje kompresor.
+  - Pojačanje se automatski nadoknađuje (auto make-up).
+- **EXPANDER / GATE**:
+  - **THRESH** −30 … +10 dB, **RANGE** 0–40 dB (koliko se stišava), **RELEASE** 0,1–4 s.
+  - **GATE** prebacuje iz expandera (1:2) u gate, **F.ATK** daje brzi napad, a **EXP IN** uključuje sekciju.
+- **EQUALISER** (4 pojasa, svaki ±15 dB):
+  - **HF** 1,5–16 kHz i **LF** 30–450 Hz su police; **BELL** ih pretvara u zvono.
+  - **HMF** 0,6–7 kHz i **LMF** 0,2–2,5 kHz imaju podesivi **Q**.
+  - **EQ IN** uključuje ekvilajzer.
+  - **BLK** bira karakter: ugašeno je E-serija („smeđi”, konstantan Q, oštriji, idealan za bubnjeve),
+    upaljeno je G-serija („crni”, Q se sužava s jačim pojačanjem, glađi i muzikalniji).
+  - **PRE DYN** stavlja EQ ispred kompresora.
+  - **DYN SC** šalje EQ samo u side-chain, pa kompresor/gate reagira samo na odabrani pojas
+    (npr. de-esser ili gate na dobošu), a zvuk ostaje neekvaliziran.
+- **AUX / PAN**: **REVERB** (aux 1) i **DELAY** (aux 2) slanja nakon fadera, te **PAN**.
+- Fader (+10 dB … ∞), **SOLO** (ostali kanali se utišaju) i **CUT** (isključi kanal).
+- LED metri: razina kanala, a **C** i **G** pokazuju koliko kompresor i gate stišavaju (3–20 dB).
+
+**MASTER**
+- **AUX 1 REVERB**: **SIZE**, **DAMP**, **PRE-DLY** i **RETURN** (povrat u miks).
+- **AUX 2 DELAY**:
+  - **TIME** je sinkroniziran s tempom: 1/16, 1/8T, 1/8, 1/8D, 1/4T, 1/4, 1/4D ili 1/2.
+  - Ostale kontrole su **FEEDBACK**, **TONE** (ponavljanja postaju tamnija) i **RETURN**.
+  - Odjeci skaču lijevo–desno (ping-pong).
+- **BUS COMPRESSOR** na cijelom miksu, za „ljepilo”:
+  - **THRESH**, **RATIO** 2/4/10:1, **ATTACK** 0,1–30 ms, **RELEASE** 0,1–1,2 s ili **AUTO**.
+  - **MAKE-UP** podiže razinu nakon kompresije, a **COMP IN** uključuje kompresor.
+  - Igla pokazuje stišavanje.
+- **OUTPUT** VU metri (L/R), LED metri i **MASTER** fader.
+
+**Rukovanje**
+- Gumb okrećeš povlačenjem miša gore/dolje (ili lijevo/desno), a kotačićem miša u koracima.
+  Sa **Shift** je finije, a **dvoklik** (ili Alt-klik) vraća tvorničku vrijednost.
+- Dok je miš iznad kontrole, u oblačiću piše njezina točna vrijednost.
+- **Desni klik** na kanal: *Reset*, *Copy* i *Paste* postavki kanala, te *Reset whole console*.
+- Prozor se može povećati i smanjiti, a omjer stranica ostaje isti.
+
 ## Prečaci na tipkovnici računala
 
 | Tipka | Funkcija |
@@ -72,6 +133,7 @@ RK-1200.exe --render projekt.rk12 beat.wav --segment 3 --loops 4 --rate 48000
 | `B` | Bank |
 | `T` | Tempo |
 | `V` | način fadera |
+| `M` | mikser (konzola) |
 
 ## Performance (faderi i padovi)
 
@@ -237,7 +299,11 @@ otvara preglednik:
   zvučati na padu (12-bit, 26,04 kHz);
 - **razmaknica** ga pušta ponovno;
 - **Load into A1**, dvoklik ili **Enter** stavljaju ga na pad;
-- preglednik pamti zadnju mapu.
+- preglednik pamti zadnju mapu;
+- **FAVORITES** otvara popis omiljenih mapa, a klik na mapu odmah te vodi u nju. Mapa se dodaje
+  **desnim klikom** u popisu: na mapi to dodaje tu mapu, a na praznom mjestu trenutnu mapu.
+  Uklanja se istim desnim klikom ili preko FAVORITES → *Remove from favorites*. Favoriti se pamte
+  i nakon zatvaranja programa.
 
 Tijekom **snimanja** LCD u gornjem retku pokazuje „Rec” i položaj (takt.doba), a u donjem liniju
 napretka kroz segment. Linija je duga 4 znaka po taktu (segment od 4 takta zauzima cijeli redak),
