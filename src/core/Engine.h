@@ -110,6 +110,7 @@ struct EngineStatus
     std::atomic<float> externalTempo { 0.0f };
     std::atomic<int> mixChanges { 0 };   ///< increments when a song step applies a mix
     std::atomic<int> currentMix { -1 };
+    std::atomic<int> loopStarts { 0 };   ///< counts each start of a segment pass (play, loop, next segment)
     std::atomic<int> countInBeat { 0 };   ///< 1… while counting in before recording, else 0
     std::atomic<int> countInBeats { 0 };  ///< length of the count-in in beats
     std::array<std::atomic<uint32_t>, kNumPads> padHits {};

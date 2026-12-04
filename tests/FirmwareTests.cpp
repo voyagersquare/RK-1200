@@ -484,6 +484,7 @@ void testRecordLedAndTransport()
     CHECK (a != b); // blinks while armed and stopped
     r.press ("runStop");
     CHECK (r.engine.status().playing.load());
+    r.fw.tick (r.clock + 500); // after the start-of-pass blink
     CHECK (r.fw.ledOn ("runStopLed"));
     CHECK (startsWith (r.lcd (0), "Rec 00  Bar 01.1")); // recording: position on top, progress line below
     r.press ("runStop");
@@ -717,6 +718,33 @@ void testTruncateCoarseFine()
     CHECK (r.fw.project().pads[0].params.loopStart == 6510 - 813);
 }
 
+
+void testLoopFlash()
+{
+    Rig r;
+    r.press ("runStop"); // play starts a pass: blink, then flash
+    r.fw.tick (r.clock + 10);
+    CHECK (! r.fw.ledOn ("runStopLed"));
+    r.fw.tick (r.clock + 100);
+    CHECK (r.fw.ledOn ("runStopLed"));
+    CHECK (r.fw.ledFlash ("runStopLed") > 0.5f);
+    r.fw.tick (r.clock + 1000);
+    CHECK (r.fw.ledOn ("runStopLed") && r.fw.ledFlash ("runStopLed") == 0.0f);
+
+    // At the end of the segment it starts again: another flash.
+    const int before = r.engine.status().loopStarts.load();
+    float l[256], rr[256];
+    for (int i = 0; i < 48000 * 6 / 256 && r.engine.status().loopStarts.load() == before; ++i)
+        r.engine.process (l, rr, 256);
+    CHECK (r.engine.status().loopStarts.load() == before + 1);
+    r.clock += 5000;
+    r.fw.tick (r.clock);
+    CHECK (! r.fw.ledOn ("runStopLed"));
+    r.fw.tick (r.clock + 120);
+    std::printf ("  loop flash %.2f\n", r.fw.ledFlash ("runStopLed"));
+    CHECK (r.fw.ledFlash ("runStopLed") > 0.5f);
+}
+
 } // namespace
 
 int main()
@@ -742,6 +770,7 @@ int main()
         { "mixer settings", testMixerSettings },
         { "count-in and metronome", testCountInAndMetronome },
         { "truncate coarse/fine", testTruncateCoarseFine },
+        { "loop flash", testLoopFlash },
     };
 
     for (const auto& [name, fn] : tests)

@@ -84,6 +84,8 @@ public:
     // --- Panel output -----------------------------------------------------------------
     std::string lcdLine (int line) const;
     bool ledOn (const std::string& id) const;
+    /** 0…1: an extra bright flash on top of a lit LED (Run/Stop at the start of each pass). */
+    float ledFlash (const std::string& id) const;
     FaderMode faderMode() const noexcept { return faders; }
 
     /** Call regularly (about 20×/s) with a millisecond clock. */
@@ -260,6 +262,8 @@ private:
     bool fadersControlDecay = false; ///< Set-up 18
     Multi multi;
     int editPad = 0;                 ///< pad being truncated / looped
+    int seenLoopStarts = 0;
+    uint32_t loopFlashAt = 0;        ///< when the current pass began (ms), 0 = none
     /** Truncate: faders 1/2 = start coarse/fine, 3/4 = end coarse/fine. Loop: 1/2 = loop
         point coarse/fine. Positions 0…1; a fine fader at 0.5 adds nothing. */
     std::array<float, 4> editFaders {};

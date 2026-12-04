@@ -554,6 +554,8 @@ void Engine::startTransport() noexcept
         ScopedSpinLock sl (store->lock);
         countInLen = countInLeft = (double) countInBars * activeSegment().beatsPerBar * kPpqn;
     }
+    else
+        state.loopStarts.fetch_add (1, std::memory_order_relaxed);
 }
 
 void Engine::stopTransport() noexcept
@@ -637,7 +639,10 @@ void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
         const double used = t1 - t0;
         countInLeft = countInLen - t1;
         if (countInLeft < 1.0e-9)
+        {
             countInLeft = 0.0;
+            state.loopStarts.fetch_add (1, std::memory_order_relaxed); // recording starts on this downbeat
+        }
         framePos = used / ticksPerFrame;
         remaining -= used;
     }
@@ -710,6 +715,8 @@ void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
                 playing = false;
                 recording = false;
             }
+            else
+                state.loopStarts.fetch_add (1, std::memory_order_relaxed); // a new pass begins: the Run/Stop LED flashes
         }
     }
 

@@ -10,7 +10,7 @@ Controller::Controller (AudioHost& h) : host (h), fw (h.engine(), *this)
 {
     fw.setMidiSettings (host.midiChannel.load(), host.midiBaseNote.load());
     host.onDeviceStarted = [this] { fw.resyncEngine(); };
-    startTimerHz (20);
+    startTimerHz (60); // LED flashes and the LCD follow the engine closely
 }
 
 Controller::~Controller()

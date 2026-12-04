@@ -149,6 +149,9 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
   - kad pjesma čeka na korak *Trigger*, nastavlja je
 - **Record/Edit** priprema snimanje (LED-ica treperi), a **Run/Stop** ga pokreće. Udarci se
   snimaju kvantizirani na Auto Correct.
+- **Lampica iznad Run/Stop** svijetli dok segment svira. Na početku svakog novog kruga (prvi takt,
+  pa i kad pjesma prijeđe na sljedeći segment) kratko trepne i zatim jako bljesne crveno, kao znak da
+  je loop krenuo ispočetka.
 - **Pre-count (Count-In)**: kad snimanje kreneš iz zaustavljenog stanja, metronom prvo odbroji
   jedan takt (1-2-3-4 u 4/4). Na LCD-u piše `Count-In 1/4` i brojevi `1 2 3 4`, a onda kreće
   snimanje od početka segmenta. Udarac odsviran malo prije prve dobe (zadnja šesnaestinka odbrojavanja)

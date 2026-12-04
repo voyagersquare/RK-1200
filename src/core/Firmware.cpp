@@ -44,6 +44,9 @@ const char* const kSetupNames[] = {
     "MIDI Params", "Special"
 };
 
+constexpr uint32_t kLoopBlinkMs = 70;   ///< Run/Stop LED dark at the start of a pass
+constexpr uint32_t kLoopFlashMs = 380;  ///< then flashing bright
+
 const std::vector<std::string> kSpecialNames {
     "1 Clear All Mem", "2 Clear Seqs", "3 Clear Sounds", "4 Copy Sound", "5 Swap Sounds",
     "6 Reverse Sound", "7 Input Filter", "8 Memory Status", "9 Count-In"
@@ -208,9 +211,26 @@ void Firmware::loadProject (ProjectState newState, const SequenceStore* sequence
     resyncEngine();
 }
 
+float Firmware::ledFlash (const std::string& id) const
+{
+    if (id != "runStopLed" || loopFlashAt == 0 || ! eng.status().playing.load())
+        return 0.0f;
+    const auto t = now - loopFlashAt;
+    if (t < kLoopBlinkMs || t >= kLoopBlinkMs + kLoopFlashMs)
+        return 0.0f;
+    const float x = 1.0f - (float) (t - kLoopBlinkMs) / (float) kLoopFlashMs;
+    return x * x; // bright at once, then fading
+}
+
 void Firmware::tick (uint32_t nowMs)
 {
     now = nowMs;
+
+    if (const int starts = eng.status().loopStarts.load (std::memory_order_relaxed); starts != seenLoopStarts)
+    {
+        seenLoopStarts = starts;
+        loopFlashAt = now == 0 ? 1 : now;
+    }
 
     if (needsResync)
         resyncEngine();
@@ -467,7 +487,13 @@ bool Firmware::ledOn (const std::string& id) const
     if (id == "bankBLed")      return bank == 1;
     if (id == "bankCLed")      return bank == 2;
     if (id == "bankDLed")      return bank == 3;
-    if (id == "runStopLed")    return st.playing.load() && ! (st.waitingForTrigger.load() && ! blink);
+    if (id == "runStopLed")
+    {
+        // A new pass of the loop: the LED blinks off for a moment, then flashes (ledFlash).
+        if (loopFlashAt != 0 && now - loopFlashAt < kLoopBlinkMs)
+            return false;
+        return st.playing.load() && ! (st.waitingForTrigger.load() && ! blink);
+    }
     if (id == "recordLed")
     {
         const bool armed = st.recording.load() || recordArmed;
