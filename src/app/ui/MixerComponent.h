@@ -77,13 +77,15 @@ private:
     void setPosition (const Control& c, float pos);
     const Control* hit (juce::Point<float> design) const;
     int stripAt (juce::Point<float> design) const;
-    juce::Point<float> toDesign (juce::Point<float> p) const { return p / scale; }
+    juce::Point<float> toDesign (juce::Point<float> p) const { return (p - offset) / scale; }
+    juce::AffineTransform view() const { return juce::AffineTransform::scale (scale).translated (offset); }
     void repaintDesign (juce::Rectangle<float> r);
     void setHover (const Control* c);
     void showStripMenu (int strip);
 
     Controller& ctl;
     float designW = 1806.0f, designH = 1100.0f, scale = 1.0f;
+    juce::Point<float> offset;
     float margin = 5.0f, stripW = 172.0f, masterW = 248.0f, knobSize = 40.0f;
     float btnW = 40.0f, btnH = 20.0f, capW = 40.0f, capH = 30.0f;
     float faderOffset = -22.0f, faderTop = 850.0f, faderBottom = 1060.0f;

@@ -293,7 +293,9 @@ void MixerComponent::addMaster (float x0)
 
 void MixerComponent::resized()
 {
-    scale = getWidth() / designW;
+    // Fit the whole console in any window shape (maximised, full screen), centred.
+    scale = juce::jmin ((float) getWidth() / designW, (float) getHeight() / designH);
+    offset = { ((float) getWidth() - designW * scale) * 0.5f, ((float) getHeight() - designH * scale) * 0.5f };
     renderBackground();
 }
 
@@ -310,9 +312,9 @@ void MixerComponent::renderBackground()
         ds = (float) d->scale;
     background = juce::Image (juce::Image::RGB, juce::roundToInt (getWidth() * ds), juce::roundToInt (getHeight() * ds), true);
     juce::Graphics g (background);
-    g.addTransform (juce::AffineTransform::scale (scale * ds));
+    g.fillAll (juce::Colour (0xff141516));
+    g.addTransform (view().scaled (ds));
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-    g.fillAll (juce::Colour (0xff1c1d1f));
     if (console.isValid())
         g.drawImage (console, { 0.0f, 0.0f, designW, designH });
     drawBackgroundLegends (g);
@@ -395,7 +397,7 @@ void MixerComponent::paint (juce::Graphics& g)
     else
         g.fillAll (juce::Colour (0xff1c1d1f));
 
-    g.addTransform (juce::AffineTransform::scale (scale));
+    g.addTransform (view());
     g.setImageResamplingQuality (juce::Graphics::mediumResamplingQuality);
 
     for (const auto& c : controls)
@@ -667,7 +669,7 @@ void MixerComponent::setPosition (const Control& c, float pos) { setValue (c.par
 void MixerComponent::repaintDesign (juce::Rectangle<float> r)
 {
     if (! r.isEmpty())
-        repaint ((r * scale).getSmallestIntegerContainer().expanded (2));
+        repaint (r.transformedBy (view()).getSmallestIntegerContainer().expanded (2));
 }
 
 void MixerComponent::timerCallback()
