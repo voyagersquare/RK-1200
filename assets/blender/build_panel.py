@@ -309,7 +309,8 @@ class Wear:
 
 def wear_surface(mat, *, grime_hex, grime, chip_hex, chips, chip_metal=0.0, scratch, scratch_hex,
                  rough, rough_var=0.15, yellow_hex=None, yellow=0.0, peel_hex=None, peel=0.0,
-                 cavity=2.0, edge_radius=0.5, dust=0.0):
+                 cavity=2.0, edge_radius=0.5, dust=0.0, stains=0.0, flecks=0.0, micro=0.0,
+                 micro_hex=None):
     """General weathering for painted metal and moulded plastic."""
     w = Wear(mat)
     a = WEAR
@@ -327,10 +328,34 @@ def wear_surface(mat, *, grime_hex, grime, chip_hex, chips, chip_metal=0.0, scra
         specks = w.ramp(w.noise(2.5, detail=2.0), 0.68, 0.74)
         col = w.mix(col, "#a5a39c", w.math("MULTIPLY", specks, dust * a))
 
-    # Peeled paint / stickers: irregular patches showing what is underneath.
+    # Stains: large soft darker and lighter blotches (spills, hand grease, sun).
+    if stains > 0.0:
+        dark = w.ramp(w.noise(0.018, detail=4.0, distortion=0.8), 0.55, 0.75)
+        light = w.ramp(w.noise(0.022, detail=4.0, distortion=0.6, rot=40.0), 0.58, 0.78)
+        col = w.mix(col, grime_hex, w.math("MULTIPLY", dark, 0.6 * stains * a))
+        col = w.mix(col, scratch_hex, w.math("MULTIPLY", light, 0.3 * stains * a))
+
+    # Peeled stickers / paint. Fragmented, more likely towards the edges of the surface,
+    # with a lifted lighter rim and a darker ring of old glue and dirt around each tear.
     if peel > 0.0 and peel_hex:
-        patch = w.ramp(w.noise(0.04, detail=7.0, distortion=0.5), 0.70 - peel * 0.08 * a, 0.705 - peel * 0.08 * a)
-        col = w.mix(col, peel_hex, patch)
+        sep = w.n.new("ShaderNodeSeparateXYZ")
+        w.l.new(w.gen, sep.inputs[0])
+        nearest = w.math("MINIMUM",
+                         w.math("MINIMUM", sep.outputs["X"], w.math("SUBTRACT", 1.0, sep.outputs["X"])),
+                         w.math("MINIMUM", sep.outputs["Y"], w.math("SUBTRACT", 1.0, sep.outputs["Y"])))
+        near_edge = w.ramp(nearest, 0.22, 0.0)
+        broad = w.noise(0.03, detail=8.0, distortion=0.7)
+        fine = w.noise(0.28, detail=6.0, rough=0.7)
+        field = w.math("ADD", w.math("MULTIPLY", broad, 0.6),
+                       w.math("ADD", w.math("MULTIPLY", fine, 0.4), w.math("MULTIPLY", near_edge, 0.10 * peel * a)))
+        t = 0.71 - peel * 0.05 * a
+        patch = w.ramp(field, t, t + 0.004)
+        ring = w.math("SUBTRACT", w.ramp(field, t - 0.035, t), patch, clamp=True)
+        rim = w.math("SUBTRACT", w.ramp(field, t - 0.006, t), patch, clamp=True)
+        under = w.mix(peel_hex, "#5d6164", w.ramp(w.noise(0.6, detail=8.0), 0.3, 0.7))
+        col = w.mix(col, "#837d6c", w.math("MULTIPLY", ring, 0.55))   # glue and dirt halo
+        col = w.mix(col, "#e9e4d4", w.math("MULTIPLY", rim, 0.8))     # lifted, lighter torn edge
+        col = w.mix(col, under, patch)
 
     # Chipped edges.
     chip = w.math("MULTIPLY", w.edges(edge_radius), w.ramp(w.noise(0.25, detail=6.0), 0.55 - chips * 0.15 * a, 0.6 - chips * 0.15 * a))
@@ -342,6 +367,21 @@ def wear_surface(mat, *, grime_hex, grime, chip_hex, chips, chip_metal=0.0, scra
     # Scratches: lighter thin lines.
     sc = w.math("MULTIPLY", w.scratches(scratch * a), min(1.0, scratch * a))
     col = w.mix(col, scratch_hex, sc)
+
+    # Micro scratches and scuffs: short, dense, finer marks in every direction.
+    if micro > 0.0:
+        for rot, sc_ in ((5.0, 0.35), (62.0, 0.45), (-31.0, 0.3), (118.0, 0.55)):
+            n = w.noise(sc_, detail=2.0, stretch=(1.0, 14.0, 1.0), rot=rot)
+            line = w.ramp(w.math("ABSOLUTE", w.math("SUBTRACT", n, 0.5)), 0.01, 0.0)
+            keep = w.ramp(w.noise(sc_ * 0.6, detail=2.0), 0.6, 0.66)
+            col = w.mix(col, micro_hex or scratch_hex, w.math("MULTIPLY", w.math("MULTIPLY", line, keep), 1.0 * micro * a))
+
+    # Flecks: tiny light paint chips and dark spots.
+    if flecks > 0.0:
+        light = w.ramp(w.noise(2.2, detail=3.0), 0.67, 0.71)
+        dark = w.ramp(w.noise(1.8, detail=3.0, rot=90.0), 0.68, 0.72)
+        col = w.mix(col, scratch_hex, w.math("MULTIPLY", light, 0.9 * flecks * a))
+        col = w.mix(col, "#151617", w.math("MULTIPLY", dark, 0.7 * flecks * a))
 
     w.set_color(col)
     w.set_roughness(rough, w.math("SUBTRACT", w.math("MULTIPLY", w.noise(0.08, 4.0), 2.0 * rough_var), rough_var), 1.0)
@@ -397,15 +437,15 @@ def darker(mat, factor):
 
 
 if WEAR > 0.0:
-    wear_surface(MAT["case"], grime_hex="#24272a", grime=0.6, chip_hex="#6d7174", chips=0.7, scratch=0.8,
+    wear_surface(MAT["case"], grime_hex="#24272a", grime=0.6, chip_hex="#6d7174", chips=0.8, scratch=1.0,
                  scratch_hex="#5d6164", rough=0.62, yellow_hex="#3a3832", yellow=0.25, cavity=3.0, edge_radius=1.2,
-                 dust=0.4)
-    wear_surface(MAT["plate"], grime_hex="#2e3133", grime=0.6, chip_hex="#a8abad", chips=0.8, chip_metal=0.9,
-                 scratch=0.9, scratch_hex="#7c8083", rough=0.7, yellow_hex="#4d4b45", yellow=0.25, cavity=2.5,
-                 edge_radius=0.5, dust=0.35)
+                 dust=0.5, stains=0.8, flecks=0.8, micro=0.9)
+    wear_surface(MAT["plate"], grime_hex="#2e3133", grime=0.65, chip_hex="#a8abad", chips=0.9, chip_metal=0.9,
+                 scratch=1.0, scratch_hex="#7c8083", rough=0.7, yellow_hex="#4d4b45", yellow=0.3, cavity=2.5,
+                 edge_radius=0.5, dust=0.45, stains=1.0, flecks=1.0, micro=1.0, micro_hex="#80858a")
     wear_surface(MAT["strip"], grime_hex="#9f9a8d", grime=0.55, chip_hex="#8f8f8a", chips=0.5, scratch=0.7,
-                 scratch_hex="#e4e4e0", rough=0.55, yellow_hex="#cbbf9c", yellow=0.7, peel_hex="#3c3f42",
-                 peel=1.0, cavity=2.0, dust=0.4)
+                 scratch_hex="#e4e4e0", rough=0.55, yellow_hex="#cbbf9c", yellow=0.7, peel_hex="#45494c",
+                 peel=1.0, cavity=2.0, dust=0.4, stains=0.7, flecks=0.4, micro=0.5, micro_hex="#a9a59a")
     wear_print(MAT["print"], "#4a4e51", 0.5)
     wear_print(MAT["printDark"], "#c4c2b8", 0.4)
     wear_print(MAT["blue"], "#4a4e51", 0.8)

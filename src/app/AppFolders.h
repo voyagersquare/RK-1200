@@ -25,6 +25,11 @@ inline void ensureExist()
 juce::File lastFolder (const juce::String& kind, const juce::File& fallback);
 void setLastFolder (const juce::String& kind, const juce::File& folder);
 void attachSettings (juce::PropertiesFile* settings);
+
+/** Favourite sample folders (sample browser), kept in the settings. */
+juce::Array<juce::File> favourites();
+void addFavourite (const juce::File& folder);
+void removeFavourite (const juce::File& folder);
 } // namespace AppFolders
 
 } // namespace rk

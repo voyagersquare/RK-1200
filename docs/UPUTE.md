@@ -237,7 +237,11 @@ otvara preglednik:
   zvučati na padu (12-bit, 26,04 kHz);
 - **razmaknica** ga pušta ponovno;
 - **Load into A1**, dvoklik ili **Enter** stavljaju ga na pad;
-- preglednik pamti zadnju mapu.
+- preglednik pamti zadnju mapu;
+- **FAVORITES** otvara popis omiljenih mapa, a klik na mapu odmah te vodi u nju. Mapa se dodaje
+  **desnim klikom** u popisu: na mapi to dodaje tu mapu, a na praznom mjestu trenutnu mapu.
+  Uklanja se istim desnim klikom ili preko FAVORITES → *Remove from favorites*. Favoriti se pamte
+  i nakon zatvaranja programa.
 
 Tijekom **snimanja** LCD u gornjem retku pokazuje „Rec” i položaj (takt.doba), a u donjem liniju
 napretka kroz segment. Linija je duga 4 znaka po taktu (segment od 4 takta zauzima cijeli redak),
