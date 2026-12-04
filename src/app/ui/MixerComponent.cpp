@@ -604,12 +604,24 @@ void MixerComponent::drawBubble (juce::Graphics& g)
     const auto* c = dragging != nullptr ? dragging : hover;
     if (c == nullptr)
         return;
-    const auto& info = mixerParamInfo (c->param);
-    juce::String name = c->kind == Kind::Fader ? juce::String ("FADER") : c->label;
-    if (c->kind == Kind::Knob && juce::String (info.label) != c->label)
-        name = juce::String (info.label) + " " + name;
+    static const char* stripNames[] = {
+        "LINE TRIM", "PHASE", "XFMR", "HPF", "LPF", "FILTERS", "SPLIT", "COMP RATIO", "COMP THRESH",
+        "COMP RELEASE", "COMP FAST ATTACK", "COMPRESSOR", "GATE THRESH", "GATE RANGE", "GATE RELEASE",
+        "GATE MODE", "GATE FAST ATTACK", "EXPANDER / GATE", "HF GAIN", "HF FREQ", "HF BELL", "HMF GAIN",
+        "HMF FREQ", "HMF Q", "LMF GAIN", "LMF FREQ", "LMF Q", "LF GAIN", "LF FREQ", "LF BELL", "EQ",
+        "EQ BLACK (G)", "EQ PRE DYN", "EQ TO SIDE-CHAIN", "REVERB SEND", "DELAY SEND", "PAN", "FADER",
+        "SOLO", "CUT", "IND OUT" };
+    static const char* masterNames[] = {
+        "REVERB SIZE", "REVERB DAMP", "REVERB PRE-DELAY", "REVERB RETURN", "DELAY TIME", "DELAY FEEDBACK",
+        "DELAY TONE", "DELAY RETURN", "BUS THRESH", "BUS RATIO", "BUS ATTACK", "BUS RELEASE",
+        "BUS MAKE-UP", "BUS COMPRESSOR", "MASTER" };
+    static_assert (std::size (stripNames) == (size_t) kStripParams && std::size (masterNames) == (size_t) kMasterParams);
+
+    juce::String name;
     if (const int s = mixerParamStrip (c->param); s >= 0)
-        name = (s == kMixOutStrip ? juce::String ("MIX") : juce::String (s + 1)) + "  " + name;
+        name = (s == kMixOutStrip ? juce::String ("MIX") : juce::String (s + 1)) + "  " + stripNames[c->param % kStripParams];
+    else
+        name = masterNames[c->param - kNumStrips * kStripParams];
     const auto text = name + "   " + juce::String (formatMixerParam (c->param, value (c->param)));
 
     const auto font = legendFont (17.0f, true);

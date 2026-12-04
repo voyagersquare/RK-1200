@@ -1,0 +1,66 @@
+{
+  "scale": 2.0,
+  "sprites": {
+    "knob_grey": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_white": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_red": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_green": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_blue": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_brown": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "knob_black": {
+      "w": 64.0,
+      "h": 64.0,
+      "frames": 64,
+      "minAngle": -150,
+      "maxAngle": 150
+    },
+    "button_grey": {
+      "w": 60.0,
+      "h": 38.0
+    },
+    "button_red": {
+      "w": 60.0,
+      "h": 38.0
+    },
+    "fader_cap": {
+      "w": 60.0,
+      "h": 66.0
+    }
+  }
+}
