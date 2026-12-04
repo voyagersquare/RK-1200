@@ -682,6 +682,41 @@ void testCountInAndMetronome()
     CHECK (startsWith (r.lcd (0), "Rec"));
 }
 
+
+void testTruncateCoarseFine()
+{
+    Rig r;
+    r.loadSound (0, 26040, "ONE SECOND"); // fine fader spans 1/16 of it: 1627 frames
+    r.press ("setup");
+    r.keys ("19");
+    r.pad (0);
+    r.press ("key1");
+    CHECK (r.fw.faderMode() == rk::Firmware::FaderMode::Truncate);
+    CHECK (r.fw.faderValue (1) == 0.5f && r.fw.faderValue (3) == 0.5f); // fine faders centred
+
+    r.fw.setFader (0, 0.5f);            // start, coarse
+    CHECK (r.fw.project().pads[0].params.start == 13020);
+    r.fw.setFader (1, 1.0f);            // start, fine: + half its span
+    CHECK (r.fw.project().pads[0].params.start == 13020 + 814);
+    r.fw.setFader (2, 0.75f);           // end, coarse
+    r.fw.setFader (3, 0.0f);            // end, fine: - half its span
+    std::printf ("  coarse/fine %s\n", r.screen().c_str());
+    CHECK (r.fw.project().pads[0].params.end == 19530 - 813);
+    CHECK (startsWith (r.lcd (0), "A1 Start 0.5313s"));
+
+    // Loop: faders 1 and 2.
+    r.press ("enter");
+    r.press ("key7");
+    r.press ("setup");
+    r.keys ("19");
+    r.pad (0);
+    r.press ("key2");
+    CHECK (r.fw.faderMode() == rk::Firmware::FaderMode::Loop);
+    r.fw.setFader (0, 0.25f);
+    r.fw.setFader (1, 0.0f);
+    CHECK (r.fw.project().pads[0].params.loopStart == 6510 - 813);
+}
+
 } // namespace
 
 int main()
@@ -706,6 +741,7 @@ int main()
         { "record progress line", testRecordProgressLine },
         { "mixer settings", testMixerSettings },
         { "count-in and metronome", testCountInAndMetronome },
+        { "truncate coarse/fine", testTruncateCoarseFine },
     };
 
     for (const auto& [name, fn] : tests)

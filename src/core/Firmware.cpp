@@ -1090,19 +1090,8 @@ float Firmware::faderValue (int i) const
         case FaderMode::Mix: return state.channels[(size_t) i].volume;
         case FaderMode::TuneDecay: return fadersControlDecay ? (float) pad.decay / kMaxDecay : norm (pad.tune);
         case FaderMode::Multi: return multi.pitch ? norm (multi.tune[(size_t) i]) : multi.level[(size_t) i];
-        case FaderMode::Truncate:
-        {
-            const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
-            const auto& p = state.pads[(size_t) editPad].params;
-            if (i == 0) return (float) p.start / len;
-            if (i == 1) return (float) (p.end == 0 ? len : (float) p.end) / len;
-            return 0.0f;
-        }
-        case FaderMode::Loop:
-        {
-            const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
-            return i == 0 ? (float) state.pads[(size_t) editPad].params.loopStart / len : 0.0f;
-        }
+        case FaderMode::Truncate: return i < 4 ? editFaders[(size_t) i] : 0.0f;
+        case FaderMode::Loop:     return i < 2 ? editFaders[(size_t) i] : 0.0f;
     }
     return 0.0f;
 }
@@ -1156,25 +1145,37 @@ void Firmware::setFader (int i, float v)
 
         case FaderMode::Truncate:
         {
+            // Two faders per point, as on the hardware: coarse over the whole sound, fine
+            // around it.
+            if (i >= 4)
+                return;
+            msgUntil = 0; // show the points, not the hint
+            editFaders[(size_t) i] = v;
             auto& p = state.pads[(size_t) editPad].params;
             const uint32_t len = padLength (editPad);
-            const auto pos = (uint32_t) std::lround (v * len);
-            if (i == 0)
-                p.start = std::min (pos, (p.end == 0 ? len : p.end) - std::min<uint32_t> (1, len));
-            else if (i == 1)
-                p.end = std::max (pos, p.start + 1) >= len ? 0 : std::max (pos, p.start + 1);
+            if (i < 2)
+            {
+                const uint32_t end = p.end == 0 ? len : p.end;
+                p.start = std::min (coarseFine (editFaders[0], editFaders[1], len), end - std::min<uint32_t> (1, end));
+            }
             else
-                return;
+            {
+                const uint32_t end = std::max (coarseFine (editFaders[2], editFaders[3], len), p.start + 1);
+                p.end = end >= len ? 0 : end;
+            }
             pushPad (editPad);
             break;
         }
 
         case FaderMode::Loop:
         {
-            if (i != 0)
+            if (i >= 2)
                 return;
+            msgUntil = 0;
+            editFaders[(size_t) i] = v;
             auto& p = state.pads[(size_t) editPad].params;
-            p.loopStart = (uint32_t) std::lround (v * padLength (editPad));
+            const uint32_t len = padLength (editPad);
+            p.loopStart = std::min (coarseFine (editFaders[0], editFaders[1], len), len > 0 ? len - 1 : 0u);
             pushPad (editPad);
             break;
         }
@@ -1478,6 +1479,30 @@ void Firmware::openMidiParams()
     open (std::move (p));
 }
 
+uint32_t Firmware::fineSpan (uint32_t length) const noexcept
+{
+    // The fine fader's whole travel: a sixteenth of the sound, between 5 and 100 ms.
+    const auto lo = (uint32_t) (kNativeSampleRate * 0.005), hi = (uint32_t) (kNativeSampleRate * 0.1);
+    return std::min (length, std::clamp (length / 16, lo, hi));
+}
+
+uint32_t Firmware::coarseFine (float coarse, float fine, uint32_t length) const noexcept
+{
+    const double v = (double) coarse * length + ((double) fine - 0.5) * fineSpan (length);
+    return (uint32_t) std::clamp (std::lround (v), 0L, (long) length);
+}
+
+void Firmware::syncEditFaders()
+{
+    // Coarse faders where the points are, fine faders centred.
+    const auto& p = state.pads[(size_t) editPad].params;
+    const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
+    if (faders == FaderMode::Loop)
+        editFaders = { (float) p.loopStart / len, 0.5f, 0.0f, 0.0f };
+    else
+        editFaders = { (float) p.start / len, 0.5f, (float) (p.end == 0 ? len : (float) p.end) / len, 0.5f };
+}
+
 void Firmware::openTruncate (int pad)
 {
     editPad = pad;
@@ -1489,12 +1514,12 @@ void Firmware::openTruncate (int pad)
     p.menu = Menu::Setup;
     p.line1 = [this] {
         const auto& prm = state.pads[(size_t) editPad].params;
-        return fmt ("%s Start %.3fs", padLabel (editPad).c_str(), prm.start / kNativeSampleRate);
+        return fmt ("%s Start %.4fs", padLabel (editPad).c_str(), prm.start / kNativeSampleRate);
     };
     p.line2 = [this] {
         const auto& prm = state.pads[(size_t) editPad].params;
         const uint32_t end = prm.end == 0 ? padLength (editPad) : prm.end;
-        return fmt ("End %.3fs Ent", end / kNativeSampleRate);
+        return fmt ("End %.4fs Ent", end / kNativeSampleRate);
     };
     p.onArrow = [this] (int dir) { // fine-adjust the end point by 1 ms
         auto& prm = state.pads[(size_t) editPad].params;
@@ -1503,6 +1528,7 @@ void Firmware::openTruncate (int pad)
         const int end = std::clamp ((int) (prm.end == 0 ? len : prm.end) + step, (int) prm.start + 1, (int) len);
         prm.end = (uint32_t) end >= len ? 0 : (uint32_t) end;
         pushPad (editPad);
+        syncEditFaders();
     };
     p.onEnter = [this] {
         const int pad = editPad;
@@ -1529,7 +1555,8 @@ void Firmware::openTruncate (int pad)
     };
     open (std::move (p));
     faders = FaderMode::Truncate;
-    message ("Truncate " + padLabel (pad), "Fader1/2 Start/End", 1600);
+    syncEditFaders();
+    message ("Start: Fader 1+2", "End:   Fader 3+4", 2200);
 }
 
 void Firmware::openLoop (int pad)
@@ -1545,7 +1572,7 @@ void Firmware::openLoop (int pad)
         return fmt ("Loop %s %s", padLabel (editPad).c_str(), state.pads[(size_t) editPad].params.loop ? "On" : "Off");
     };
     p.line2 = [this] {
-        return fmt ("From %.3fs 9/7", state.pads[(size_t) editPad].params.loopStart / kNativeSampleRate);
+        return fmt ("From %.4fs 9/7", state.pads[(size_t) editPad].params.loopStart / kNativeSampleRate);
     };
     p.onDigit = [this] (int d) {
         if (d == 9 || d == 7)
@@ -1560,6 +1587,7 @@ void Firmware::openLoop (int pad)
         const int step = (int) (kNativeSampleRate / 1000.0) * dir;
         prm.loopStart = (uint32_t) std::clamp ((int) prm.loopStart + step, 0, (int) padLength (editPad) - 1);
         pushPad (editPad);
+        syncEditFaders();
     };
     p.onEnter = [this] {
         close();
@@ -1569,6 +1597,8 @@ void Firmware::openLoop (int pad)
     pushPad (pad);
     open (std::move (p));
     faders = FaderMode::Loop;
+    syncEditFaders();
+    message ("Loop point", "Fader 1+2", 1600);
     changed();
 }
 

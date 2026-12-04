@@ -208,14 +208,18 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 | 22 | **MIDI Parameters**: MIDI kanal (Omni ili 1–16), pa Enter za osnovnu notu (pad A1) |
 | 23 | **Special**: vidi dolje |
 
-**Truncate:**
-- Fader 1 je početak, fader 2 kraj zvuka.
+**Truncate** (kao na pravom uređaju, dva fadera za svaku točku):
+- **Fader 1** grubo i **fader 2** fino određuju početak.
+- **Fader 3** grubo i **fader 4** fino određuju kraj.
+- Grubi fader pokriva cijeli zvuk, a fini 1/16 zvuka oko te točke (5–100 ms). Na ulasku u
+  Truncate fini faderi stoje na sredini, pa ne mijenjaju ništa dok ih ne pomakneš.
+- LCD pokazuje točke na desetinku milisekunde (`A1 Start 0.5313s`).
 - ◀ ▶ fino pomiču kraj za 1 ms.
 - Pad služi za preslušavanje.
 - Enter, pa 9 trajno reže zvuk i oslobađa memoriju; 7 zadržava cijeli zvuk, a rez vrijedi samo za reprodukciju.
 
 **Loop:**
-- Fader 1 ili ◀ ▶ postavljaju početak petlje.
+- **Fader 1** grubo i **fader 2** fino postavljaju početak petlje, a ◀ ▶ ga pomiču za 1 ms.
 - 9 pali, 7 gasi petlju, Enter je kraj.
 - Zvuk s petljom traje dok ga decay ne utiša ili dok ga ne prekine novi udarac.
 

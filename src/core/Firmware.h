@@ -260,6 +260,12 @@ private:
     bool fadersControlDecay = false; ///< Set-up 18
     Multi multi;
     int editPad = 0;                 ///< pad being truncated / looped
+    /** Truncate: faders 1/2 = start coarse/fine, 3/4 = end coarse/fine. Loop: 1/2 = loop
+        point coarse/fine. Positions 0…1; a fine fader at 0.5 adds nothing. */
+    std::array<float, 4> editFaders {};
+    uint32_t fineSpan (uint32_t length) const noexcept;
+    uint32_t coarseFine (float coarse, float fine, uint32_t length) const noexcept;
+    void syncEditFaders();
     int stepCursor = 0;              ///< Step Program position (ticks)
     bool stepProgram = false;
     bool eraseMode = false;
