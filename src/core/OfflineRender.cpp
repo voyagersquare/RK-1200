@@ -60,6 +60,8 @@ RenderResult renderOffline (const ProjectState& project, const SequenceStore& se
         c.channel = project.channels[(size_t) ch];
         post (c);
     }
+    for (int i = 0; i < kNumMixerParams; ++i)
+        engine->setMixerParam (i, project.mixer[(size_t) i]);
     simple (Command::Type::SetTempo, (float) project.tempo);
     simple (Command::Type::SetMasterVolume, project.masterVolume);
     simple (Command::Type::SetMetronome, 0.0f);

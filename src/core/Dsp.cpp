@@ -38,6 +38,7 @@ void Decimator::reset() noexcept
 {
     std::fill (buffer.begin(), buffer.end(), 0.0f);
     pos = 0;
+    zeros = buffer.size();
     phase = 0;
 }
 

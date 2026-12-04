@@ -20,8 +20,24 @@ public:
     static constexpr int kLcdColumns = Firmware::kLcdColumns;
 
     // --- Panel ------------------------------------------------------------------------
-    void buttonDown (const juce::String& id) { fw.setTime (nowMs()); fw.buttonDown (id.toStdString()); }
-    void buttonUp (const juce::String& id) { fw.setTime (nowMs()); fw.buttonUp (id.toStdString()); }
+    void buttonDown (const juce::String& id)
+    {
+        if (id == "mixer")
+        {
+            if (onOpenMixer)
+                onOpenMixer();
+            return;
+        }
+        fw.setTime (nowMs());
+        fw.buttonDown (id.toStdString());
+    }
+    void buttonUp (const juce::String& id)
+    {
+        if (id == "mixer")
+            return;
+        fw.setTime (nowMs());
+        fw.buttonUp (id.toStdString());
+    }
     void padDown (int padInBank, int velocity) { fw.setTime (nowMs()); fw.padDown (padInBank, velocity); }
     void padUp (int padInBank) { fw.padUp (padInBank); }
     float faderValue (int index) const { return fw.faderValue (index); }
@@ -63,6 +79,7 @@ public:
 
     // Hooks the window provides.
     std::function<void()> onOpenStepEditor;
+    std::function<void()> onOpenMixer;
     std::function<void()> onShowAudioSettings;
     std::function<void()> onStateChanged;   ///< title / dirty flag changed
 

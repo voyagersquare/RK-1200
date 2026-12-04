@@ -40,6 +40,9 @@ double decaySeconds (int decay) noexcept
 
 Engine::Engine() : store (SequenceStore::create())
 {
+    const auto defaults = defaultMixerSettings();
+    for (int i = 0; i < kNumMixerParams; ++i)
+        mixerBank[(size_t) i].store (defaults[(size_t) i], std::memory_order_relaxed);
     prepare (44100.0);
 }
 
@@ -58,8 +61,13 @@ void Engine::prepare (double hostSampleRate)
         voices[(size_t) ch] = {};
     }
 
-    decimatorL.setup (kOversampling, 128);
-    decimatorR.setup (kOversampling, 128);
+    for (auto& d : channelDecimators)
+        d.setup (kOversampling, 128);
+    directDecimator.setup (kOversampling, 128);
+    mixer.prepare (hostRate);
+    mixerSeen = ~0u;
+    syncMixer();
+    mixer.reset();
 
     // Room for the longest sound at the host rate, allocated here and never on the audio thread.
     capture.assign ((size_t) std::ceil (hostRate * (kMaxSampleSeconds + 0.1)), 0.0f);
@@ -673,65 +681,81 @@ void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
 // Rendering
 // ---------------------------------------------------------------------------
 
-void Engine::renderFrame (float& outL, float& outR) noexcept
+namespace
+{
+/** The output stage: clean at normal levels, rounding off softly when the faders are
+    pushed hard (part of the "punch" of a driven unit). */
+inline float saturate (float x) noexcept
+{
+    constexpr float knee = 0.6f, room = 0.5f;
+    const float a = std::fabs (x);
+    if (a <= knee)
+        return x;
+    const float y = knee + room * std::tanh ((a - knee) / room);
+    return x < 0.0f ? -y : y;
+}
+} // namespace
+
+void Engine::renderFrame (float* channelOut, float& direct) noexcept
 {
     for (int os = 0; os < kOversampling; ++os)
     {
-        float sumL = 0.0f, sumR = 0.0f;
-
         for (int ch = 0; ch < kNumChannels; ++ch)
         {
             auto& v = voices[(size_t) ch];
             const auto& spec = kChannelFilters[(size_t) ch];
             auto& ladder = ladders[(size_t) ch];
             auto& open = outputStage[(size_t) ch];
+            auto& dec = channelDecimators[(size_t) ch];
+            float y = 0.0f;
 
             // Nothing playing and the filter has rung out: the channel is silent.
-            if (! v.active && (spec.kind == ChannelFilterSpec::Kind::Open ? open.isSilent() : ladder.isSilent()))
-                continue;
-
-            float x = 0.0f;
-            if (v.active)
+            if (v.active || ! (spec.kind == ChannelFilterSpec::Kind::Open ? open.isSilent() : ladder.isSilent()))
             {
-                auto idx = (uint32_t) v.pos; // zero-order hold: no interpolation
-                if (idx >= v.end && v.loop)
+                float x = 0.0f;
+                if (v.active)
                 {
-                    v.pos = v.loopStart + std::fmod (v.pos - v.end, (double) std::max<uint32_t> (1, v.end - v.loopStart));
-                    idx = (uint32_t) v.pos;
+                    auto idx = (uint32_t) v.pos; // zero-order hold: no interpolation
+                    if (idx >= v.end && v.loop)
+                    {
+                        v.pos = v.loopStart + std::fmod (v.pos - v.end, (double) std::max<uint32_t> (1, v.end - v.loopStart));
+                        idx = (uint32_t) v.pos;
+                    }
+
+                    if (idx >= v.end)
+                    {
+                        v.active = false;
+                    }
+                    else
+                    {
+                        x = (float) v.sample->pcm[idx] * kSampleScale * v.gain * v.env;
+                        v.pos += v.increment;
+                        v.env *= v.envCoef;
+                        if (v.loop && v.env < 1.0e-4f)
+                            v.active = false; // a looping sound ends when its decay has died away
+                    }
                 }
 
-                if (idx >= v.end)
+                x = spec.kind == ChannelFilterSpec::Kind::Open ? open.process (x) : ladder.process (x, spec.resonance);
+
+                const auto& cp = channels[(size_t) ch];
+                if (! cp.mute)
                 {
-                    v.active = false;
-                }
-                else
-                {
-                    x = (float) v.sample->pcm[idx] * kSampleScale * v.gain * v.env;
-                    v.pos += v.increment;
-                    v.env *= v.envCoef;
-                    if (v.loop && v.env < 1.0e-4f)
-                        v.active = false; // a looping sound ends when its decay has died away
+                    const float fader = cp.volume * cp.volume; // audio-taper approximation
+                    y = saturate (x * fader);
+                    peak[(size_t) ch] = std::max (peak[(size_t) ch], std::abs (y));
                 }
             }
 
-            x = spec.kind == ChannelFilterSpec::Kind::Open ? open.process (x) : ladder.process (x, spec.resonance);
-
-            const auto& cp = channels[(size_t) ch];
-            if (cp.mute)
-                continue;
-
-            const float fader = cp.volume * cp.volume; // audio-taper approximation
-            const float y = x * fader;
-            peak[(size_t) ch] = std::max (peak[(size_t) ch], std::abs (y));
-
-            const float angle = (cp.pan + 1.0f) * 0.25f * 3.14159265f;
-            sumL += y * std::cos (angle) * 1.41421356f;
-            sumR += y * std::sin (angle) * 1.41421356f;
+            float out = 0.0f;
+            if (dec.push (y, out))
+                channelOut[ch] = out;
         }
 
         ++controlCounter;
+        float d = 0.0f;
 
-        // Browser preview: the sound as it will be stored, straight to the mix.
+        // Browser preview: the sound as it will be stored, straight to the monitors.
         if (preview.active)
         {
             const auto idx = (uint32_t) preview.pos;
@@ -739,27 +763,40 @@ void Engine::renderFrame (float& outL, float& outR) noexcept
                 preview.active = false;
             else
             {
-                const float x = (float) preview.sample->pcm[idx] * kSampleScale * preview.gain;
-                sumL += x;
-                sumR += x;
+                d += (float) preview.sample->pcm[idx] * kSampleScale * preview.gain;
                 preview.pos += preview.increment;
             }
         }
 
         if (click.env > 1.0e-4f)
         {
-            const float c = std::sin (click.phase) * click.env * metronomeVolume * 0.5f;
+            d += std::sin (click.phase) * click.env * metronomeVolume * 0.5f;
             click.phase += 6.2831853f * click.freq / (float) internalRate;
             click.env *= 0.9995f;
-            sumL += c;
-            sumR += c;
         }
 
         float out = 0.0f;
-        if (decimatorL.push (sumL * masterVolume, out))
-            outL = out;
-        if (decimatorR.push (sumR * masterVolume, out))
-            outR = out;
+        if (directDecimator.push (d, out))
+            direct = out;
+    }
+}
+
+void Engine::syncMixer() noexcept
+{
+    const auto version = mixerVersion.load (std::memory_order_acquire);
+    if (version != mixerSeen)
+    {
+        mixerSeen = version;
+        for (int i = 0; i < kNumMixerParams; ++i)
+            mixerSettings[(size_t) i] = mixerBank[(size_t) i].load (std::memory_order_relaxed);
+        mixer.update (mixerSettings);
+    }
+
+    const double t = syncMode == SyncMode::Click && clickTempo > 0.0 ? clickTempo : tempo;
+    if (t != mixerTempo)
+    {
+        mixerTempo = t;
+        mixer.setTempo (t);
     }
 }
 
@@ -877,6 +914,7 @@ void Engine::process (const float* input, float* left, float* right, int numFram
         handle (c);
 
     const double extraTicks = analyseInput (input, numFrames);
+    syncMixer();
 
     double ticksPerFrame = 0.0;
     if (syncMode == SyncMode::Internal)
@@ -914,11 +952,13 @@ void Engine::process (const float* input, float* left, float* right, int numFram
             }
         }
 
-        float l = 0.0f, r = 0.0f;
-        renderFrame (l, r);
-        left[f] = l;
-        right[f] = r;
+        float chOut[kNumChannels] = {}, direct = 0.0f, l = 0.0f, r = 0.0f;
+        renderFrame (chOut, direct);
+        mixer.processFrame (chOut, l, r);
+        left[f] = (l + direct) * masterVolume;
+        right[f] = (r + direct) * masterVolume;
     }
+    mixer.publish (meters);
 
     state.playing.store (playing, std::memory_order_relaxed);
     state.recording.store (recording, std::memory_order_relaxed);

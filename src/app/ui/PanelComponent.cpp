@@ -44,6 +44,7 @@ juce::String buttonForKey (const juce::KeyPress& key)
     if (c == 'b') return "bank";
     if (c == 't') return "tempo";
     if (c == 'v') return "perfMode";
+    if (c == 'm') return "mixer";
     return {};
 }
 } // namespace

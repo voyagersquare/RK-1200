@@ -3,6 +3,7 @@
 #include "AudioExport.h"
 #include "AudioHost.h"
 #include "Controller.h"
+#include "ui/MixerComponent.h"
 #include "ui/PanelComponent.h"
 #include "ui/RkLookAndFeel.h"
 #include "ui/StepEditor.h"
@@ -29,6 +30,7 @@ public:
         centreWithSize (w, (int) (w / panel->aspectRatio()) + getMenuBarComponent()->getHeight());
 
         ctl.onOpenStepEditor = [this] { showStepEditor(); };
+        ctl.onOpenMixer = [this] { showMixer(); };
         ctl.onShowAudioSettings = [this] { showAudioSettings(); };
         ctl.onStateChanged = [this] { updateTitle(); };
         updateTitle();
@@ -57,7 +59,7 @@ public:
     enum Item
     {
         newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
-        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio
+        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio, mixer
     };
 
     juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
@@ -88,6 +90,7 @@ public:
         }
         else if (index == 1)
         {
+            m.addItem (mixer, "Mixer (Console)    M");
             m.addItem (stepEditor, "Step Program Editor");
         }
         else
@@ -115,6 +118,7 @@ public:
             case sourceComputer: ctl.setSamplingSource (1); break;
             case quit:          closeButtonPressed(); break;
             case stepEditor:    showStepEditor(); break;
+            case mixer:         showMixer(); break;
             case shortcuts:     showShortcuts(); break;
             case about:         showAbout(); break;
             default: break;
@@ -153,6 +157,14 @@ private:
         stepWindow->toFront (true);
     }
 
+    void showMixer()
+    {
+        if (mixerWindow == nullptr)
+            mixerWindow = std::make_unique<MixerWindow> (ctl, props.getUserSettings());
+        mixerWindow->setVisible (true);
+        mixerWindow->toFront (true);
+    }
+
     void showAudioSettings()
     {
         auto* selector = new juce::AudioDeviceSelectorComponent (ctl.audioHost().deviceManager(), 0, 2, 2, 2,
@@ -176,6 +188,7 @@ private:
             juce::MessageBoxIconType::InfoIcon, "Keyboard shortcuts",
             "A S D F G H J K   pads 1-8 of the current bank\n"
             "B   next bank          V   fader mode (Mix / Tune / Decay)\n"
+            "M   mixer (console)\n"
             "Space   run / stop     Z   record\n"
             "X   tap tempo          T   tempo\n"
             "0-9   keypad           Enter   enter\n"
@@ -202,6 +215,7 @@ private:
     Controller& ctl;
     juce::ApplicationProperties& props;
     std::unique_ptr<StepEditorWindow> stepWindow;
+    std::unique_ptr<MixerWindow> mixerWindow;
 };
 
 class Application : public juce::JUCEApplication

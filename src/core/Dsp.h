@@ -90,11 +90,17 @@ public:
         buffer[pos] = x;
         buffer[pos + taps.size()] = x;
         pos = (pos + 1) % taps.size();
+        zeros = x == 0.0f ? zeros + 1 : 0;
 
         if (++phase < factor)
             return false;
 
         phase = 0;
+        if (zeros >= taps.size())
+        {
+            out = 0.0f; // the whole window is silent
+            return true;
+        }
         float acc = 0.0f;
         const float* b = buffer.data() + pos;
         for (size_t i = 0; i < taps.size(); ++i)
@@ -105,7 +111,7 @@ public:
 
 private:
     std::vector<float> taps, buffer;
-    size_t pos = 0;
+    size_t pos = 0, zeros = 0;
     int factor = 1, phase = 0;
 };
 

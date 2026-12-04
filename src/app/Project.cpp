@@ -99,6 +99,28 @@ juce::Result save (const juce::File& file, const ProjectState& state, const Sequ
         }
     }
 
+    if (parts == All)
+    {
+        // The console: one element per strip plus the master section, attributes by key.
+        auto* mixer = root.createNewChildElement ("Mixer");
+        for (int st = 0; st < kNumStrips; ++st)
+        {
+            auto* e = mixer->createNewChildElement ("Strip");
+            e->setAttribute ("index", st);
+            for (int p = 0; p < kStripParams; ++p)
+            {
+                const int id = stripParam (st, (StripParam) p);
+                e->setAttribute (mixerParamInfo (id).key, state.mixer[(size_t) id]);
+            }
+        }
+        auto* master = mixer->createNewChildElement ("Master");
+        for (int p = 0; p < kMasterParams; ++p)
+        {
+            const int id = masterParam ((MasterParam) p);
+            master->setAttribute (mixerParamInfo (id).key, state.mixer[(size_t) id]);
+        }
+    }
+
     if ((parts & Sequences) != 0)
     {
         ScopedSpinLock sl (store.lock);
@@ -236,6 +258,33 @@ juce::Result load (const juce::File& file, LoadedFile& out)
             c.pan = juce::jlimit (-1.0f, 1.0f, (float) e->getDoubleAttribute ("pan", 0.0));
             c.mute = e->getBoolAttribute ("mute", false);
         }
+    }
+
+    st.mixer = defaultMixerSettings();
+    auto readParam = [&st] (const juce::XmlElement& e, int id) {
+        const auto& info = mixerParamInfo (id);
+        if (e.hasAttribute (info.key))
+            st.mixer[(size_t) id] = juce::jlimit (std::min (info.min, info.max), std::max (info.min, info.max),
+                                                  (float) e.getDoubleAttribute (info.key));
+    };
+    if (auto* mixer = root->getChildByName ("Mixer"))
+    {
+        for (auto* e : mixer->getChildWithTagNameIterator ("Strip"))
+        {
+            const int index = e->getIntAttribute ("index", -1);
+            if (index >= 0 && index < kNumStrips)
+                for (int p = 0; p < kStripParams; ++p)
+                    readParam (*e, stripParam (index, (StripParam) p));
+        }
+        if (auto* master = mixer->getChildByName ("Master"))
+            for (int p = 0; p < kMasterParams; ++p)
+                readParam (*master, masterParam ((MasterParam) p));
+    }
+    else
+    {
+        // Older projects kept a pan per output: it now lives on the console.
+        for (int ch = 0; ch < kNumChannels; ++ch)
+            st.mixer[(size_t) stripParam (ch, StripParam::Pan)] = st.channels[(size_t) ch].pan;
     }
 
     auto& seq = *out.sequences;

@@ -5,6 +5,7 @@
 #include "Dsp.h"
 #include "Input.h"
 #include "Lockfree.h"
+#include "Mixer.h"
 #include "Sample.h"
 #include "Sequence.h"
 
@@ -151,6 +152,20 @@ public:
     SequenceStore& sequences() const noexcept { return *store; }
     const EngineStatus& status() const noexcept { return state; }
 
+    /** The console after the individual outputs. Any thread; picked up at the next block. */
+    void setMixerParam (int id, float value) noexcept
+    {
+        if (id < 0 || id >= kNumMixerParams)
+            return;
+        mixerBank[(size_t) id].store (value, std::memory_order_relaxed);
+        mixerVersion.fetch_add (1, std::memory_order_release);
+    }
+    float mixerParam (int id) const noexcept
+    {
+        return id >= 0 && id < kNumMixerParams ? mixerBank[(size_t) id].load (std::memory_order_relaxed) : 0.0f;
+    }
+    const MixerMeters& mixerMeters() const noexcept { return meters; }
+
     /** Offline rendering: an "End + loop" song step ends the song instead of looping. */
     void setStopAtSongLoop (bool shouldStop) noexcept { stopAtSongLoop = shouldStop; }
 
@@ -199,7 +214,8 @@ private:
     void applyMix (int mix) noexcept;
     void schedule (double ticksPerFrame, int numFrames) noexcept;
     void addTrigger (double frame, int pad, int velocity, float tune = kUsePadTune, bool fixedLevel = false) noexcept;
-    void renderFrame (float& outL, float& outR) noexcept;
+    void renderFrame (float* channelOut, float& direct) noexcept;
+    void syncMixer() noexcept;
     int repeatGrid() noexcept;
     double analyseInput (const float* input, int numFrames) noexcept;
 
@@ -219,8 +235,18 @@ private:
     std::array<LadderFilter, kNumChannels> ladders {};
     std::array<OnePole, kNumChannels> outputStage {};
     std::array<float, kNumChannels> peak {};
-    Decimator decimatorL, decimatorR;
+    std::array<Decimator, kNumChannels> channelDecimators {};
+    Decimator directDecimator;   ///< metronome and browser preview, which bypass the console
     Click click;
+
+    // Console
+    Mixer mixer;
+    MixerMeters meters;
+    MixerSettings mixerSettings {};
+    std::array<std::atomic<float>, kNumMixerParams> mixerBank {};
+    std::atomic<uint32_t> mixerVersion { 0 };
+    uint32_t mixerSeen = ~0u;
+    double mixerTempo = 0.0;
 
     // Transport
     bool playing = false, recording = false, metronome = false, waitingForTrigger = false;
