@@ -475,6 +475,7 @@ void testDiskRequests()
 void testRecordLedAndTransport()
 {
     Rig r;
+    r.fw.project().countInBars = 0; // straight into recording
     r.press ("record");
     r.fw.tick (r.clock + 100);
     const bool a = r.fw.ledOn ("recordLed");
@@ -544,6 +545,7 @@ void testLiveSampling()
 void testRecordProgressLine()
 {
     Rig r;
+    r.fw.project().countInBars = 0;
     r.press ("insert"); // 4-bar segment
     r.keys ("4");
     r.press ("enter");
@@ -654,6 +656,32 @@ void testMixerSettings()
     CHECK (rig.engine.mixerParam (id) == 0.0f);
 }
 
+
+void testCountInAndMetronome()
+{
+    {
+        Rig r;
+        r.press ("record");
+        r.press ("runStop");
+        std::printf ("  count-in %s\n", r.screen().c_str());
+        CHECK (startsWith (r.lcd (0), "Count-In"));
+        CHECK (startsWith (r.lcd (1), "1"));
+        r.press ("runStop");
+    }
+
+    // Set-up 23 / 9: count-in off.
+    Rig r;
+    r.press ("setup");
+    r.keys ("23");
+    r.press ("key9");
+    r.press ("key0");
+    CHECK (r.fw.project().countInBars == 0);
+    r.press ("record");
+    r.press ("runStop");
+    std::printf ("  no count-in %s\n", r.screen().c_str());
+    CHECK (startsWith (r.lcd (0), "Rec"));
+}
+
 } // namespace
 
 int main()
@@ -677,6 +705,7 @@ int main()
         { "sampling source", testSamplingSource },
         { "record progress line", testRecordProgressLine },
         { "mixer settings", testMixerSettings },
+        { "count-in and metronome", testCountInAndMetronome },
     };
 
     for (const auto& [name, fn] : tests)

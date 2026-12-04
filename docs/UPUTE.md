@@ -149,6 +149,11 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
   - kad pjesma čeka na korak *Trigger*, nastavlja je
 - **Record/Edit** priprema snimanje (LED-ica treperi), a **Run/Stop** ga pokreće. Udarci se
   snimaju kvantizirani na Auto Correct.
+- **Pre-count (Count-In)**: kad snimanje kreneš iz zaustavljenog stanja, metronom prvo odbroji
+  jedan takt (1-2-3-4 u 4/4). Na LCD-u piše `Count-In 1/4` i brojevi `1 2 3 4`, a onda kreće
+  snimanje od početka segmenta. Udarac odsviran malo prije prve dobe (zadnja šesnaestinka odbrojavanja)
+  snima se na prvu dobu. Broj taktova (Off, 1, 2 ili 4) biraš u **Set-up 23 → 9 Count-In**. Kad
+  snimanje uključiš dok segment već svira, nema odbrojavanja (punch-in).
 
 ## Programming – Segment način (donji natpisi)
 
@@ -157,7 +162,7 @@ ili sljedeći segment.
 
 | Tipka | Funkcija |
 |---|---|
-| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje |
+| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje. U novom projektu je uključen na 1/4 |
 | **Swing** | 50, 54, 58, 63, 67 ili 71 % |
 | **Copy** | kopira trenutni segment u drugi, uz izbor *Replace* (zamijeni) ili *Append* (nadoveži) |
 | **Time Signature** | broj doba u taktu (x/4) |
@@ -223,6 +228,7 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 6. Reverse Sound
 7. Input Filter (anti-aliasing pri uzorkovanju: 1 uključen, 2 isključen)
 8. Memory Status
+9. Count-In: odbrojavanje prije snimanja (0 Off, 1, 2 ili 4 takta)
 
 ## Disk (jedna znamenka)
 

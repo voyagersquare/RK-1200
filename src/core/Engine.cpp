@@ -115,7 +115,13 @@ void Engine::handle (const Command& c) noexcept
             {
                 triggerPad (c.index, c.velocity, c.tune, c.fixedLevel);
                 if (c.live && recording && playing && ! waitingForTrigger)
-                    recordHit (c.index, c.velocity, c.tune, c.fixedLevel, tickPos, false);
+                {
+                    // During the count-in only a hit just ahead of the downbeat counts (on beat 1).
+                    if (countInLeft <= 0.0)
+                        recordHit (c.index, c.velocity, c.tune, c.fixedLevel, tickPos, false);
+                    else if (countInLeft <= kPpqn / 4)
+                        recordHit (c.index, c.velocity, c.tune, c.fixedLevel, -countInLeft, false);
+                }
             }
             break;
 
@@ -162,6 +168,10 @@ void Engine::handle (const Command& c) noexcept
         case T::SetTempo:    tempo = std::clamp ((double) c.value, kMinTempo, kMaxTempo); break;
         case T::SetMasterVolume: masterVolume = std::clamp (c.value, 0.0f, 2.0f); break;
         case T::SetMetronomeVolume: metronomeVolume = std::clamp (c.value, 0.0f, 1.0f); break;
+
+        case T::SetCountIn:
+            countInBars = std::clamp (c.index, 0, 4);
+            break;
 
         case T::SetMetronome:
             metronome = c.value != 0.0f;
@@ -376,6 +386,11 @@ void Engine::recordHit (int pad, int velocity, float tune, bool fixedLevel, doub
 
     int q = grid > 0 ? (int) std::lround (atTick / grid) * grid : (int) std::floor (atTick);
     bool ahead = q > atTick;
+    if (atTick < 0.0) // played just before the downbeat (end of the count-in)
+    {
+        q = 0;
+        ahead = true;
+    }
     if (q >= len)
     {
         q -= len;
@@ -531,11 +546,20 @@ void Engine::startTransport() noexcept
     }
 
     playingSegment = selectedSegment;
+
+    // Recording from a standstill: count in first (one bar is "1 2 3 4" in 4/4).
+    countInLeft = countInLen = 0.0;
+    if (recording && countInBars > 0)
+    {
+        ScopedSpinLock sl (store->lock);
+        countInLen = countInLeft = (double) countInBars * activeSegment().beatsPerBar * kPpqn;
+    }
 }
 
 void Engine::stopTransport() noexcept
 {
     playing = false;
+    countInLeft = 0.0;
     waitingForTrigger = false;
     tickPos = 0.0;
     pendingClockTicks = 0;
@@ -601,6 +625,22 @@ void Engine::schedule (double ticksPerFrame, int numFrames) noexcept
     double remaining = ticksPerFrame * numFrames;
     double framePos = 0.0;
     int guard = 0;
+
+    // Count-in: clicks on every beat (accent on each bar), the sequence waits at tick 0.
+    if (countInLeft > 0.0)
+    {
+        const int bar = std::max (1, activeSegment().beatsPerBar) * kPpqn;
+        const double t0 = countInLen - countInLeft;
+        const double t1 = std::min (countInLen, t0 + remaining);
+        for (auto beat = (int) std::ceil (t0 / kPpqn) * kPpqn; beat < t1; beat += kPpqn)
+            addTrigger ((beat - t0) / ticksPerFrame, beat % bar == 0 ? -2 : -1, 127);
+        const double used = t1 - t0;
+        countInLeft = countInLen - t1;
+        if (countInLeft < 1.0e-9)
+            countInLeft = 0.0;
+        framePos = used / ticksPerFrame;
+        remaining -= used;
+    }
 
     while (remaining > 1.0e-9 && playing && ! waitingForTrigger && ++guard < 64)
     {
@@ -968,6 +1008,8 @@ void Engine::process (const float* input, float* left, float* right, int numFram
     state.tick.store ((int) tickPos, std::memory_order_relaxed);
     state.songStep.store (songStep, std::memory_order_relaxed);
     state.tempo.store ((float) tempo, std::memory_order_relaxed);
+    state.countInBeat.store (countInLeft > 0.0 ? (int) ((countInLen - countInLeft) / kPpqn) + 1 : 0, std::memory_order_relaxed);
+    state.countInBeats.store ((int) (countInLen / kPpqn), std::memory_order_relaxed);
     state.syncTempo.store ((float) clickTempo, std::memory_order_relaxed);
 
     for (int ch = 0; ch < kNumChannels; ++ch)

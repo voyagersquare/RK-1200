@@ -54,6 +54,7 @@ juce::Result save (const juce::File& file, const ProjectState& state, const Sequ
     root.setAttribute ("metronomeVolume", state.metronomeVolume);
     root.setAttribute ("metronome", state.metronome);
     root.setAttribute ("metronomeTicks", state.metronomeTicks);
+    root.setAttribute ("countIn", state.countInBars);
     root.setAttribute ("dynamicButtons", state.dynamicButtons);
     root.setAttribute ("inputFilter", state.inputFilter);
     root.setAttribute ("inputGainDb", state.inputGainDb);
@@ -208,6 +209,7 @@ juce::Result load (const juce::File& file, LoadedFile& out)
     st.metronomeVolume = (float) root->getDoubleAttribute ("metronomeVolume", 0.5);
     st.metronome = root->getBoolAttribute ("metronome", false);
     st.metronomeTicks = juce::jlimit (1, kPpqn * 4, root->getIntAttribute ("metronomeTicks", kPpqn));
+    st.countInBars = juce::jlimit (0, 4, root->getIntAttribute ("countIn", 1));
     st.dynamicButtons = root->getBoolAttribute ("dynamicButtons", false);
     st.inputFilter = root->getBoolAttribute ("inputFilter", true);
     st.inputGainDb = (float) juce::jlimit (-12.0, 12.0, root->getDoubleAttribute ("inputGainDb", 0.0));

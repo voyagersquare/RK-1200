@@ -46,7 +46,7 @@ const char* const kSetupNames[] = {
 
 const std::vector<std::string> kSpecialNames {
     "1 Clear All Mem", "2 Clear Seqs", "3 Clear Sounds", "4 Copy Sound", "5 Swap Sounds",
-    "6 Reverse Sound", "7 Input Filter", "8 Memory Status"
+    "6 Reverse Sound", "7 Input Filter", "8 Memory Status", "9 Count-In"
 };
 
 const std::vector<std::string> kDiskNames {
@@ -128,6 +128,7 @@ void Firmware::resyncEngine()
     postSimple (Command::Type::SetMasterVolume, state.masterVolume);
     postSimple (Command::Type::SetMetronomeVolume, state.metronomeVolume);
     postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
+    postSimple (Command::Type::SetCountIn, 0.0f, state.countInBars);
     postSimple (Command::Type::SelectSegment, 0.0f, segment);
     postSimple (Command::Type::SelectSong, 0.0f, song);
     postSimple (Command::Type::SetPlayMode, 0.0f, (int) (songMode ? PlayMode::Song : PlayMode::Segment));
@@ -382,6 +383,20 @@ std::string Firmware::idleLine (int line) const
             return leftRight (fmt ("Seg %02d ", st.segment.load()) + segmentPosition().substr (4), rec);
         }
         return leftRight (step, rec);
+    }
+
+    if (const int beat = st.countInBeat.load(); isPlaying && beat > 0)
+    {
+        const int beats = std::max (1, st.countInBeats.load());
+        if (line == 0)
+            return leftRight ("Count-In", fmt ("%d/%d", beat, beats));
+        // "1 2 3 4": the beats counted so far, the rest as dots (the last bar only, up to 8 beats).
+        const int perBar = std::min (8, std::max (1, beats / std::max (1, state.countInBars)));
+        const int inBar = (beat - 1) % perBar + 1;
+        std::string s;
+        for (int i = 1; i <= perBar; ++i)
+            s += (i <= inBar ? std::to_string (i) : std::string (".")) + (i < perBar ? " " : "");
+        return fit (s);
     }
 
     if (line == 0 && isPlaying && st.recording.load())
@@ -727,6 +742,9 @@ void Firmware::buttonDown (const std::string& id)
                     return;
                 }
             }
+            // The click follows the panel setting, whatever happened before.
+            postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
+            postSimple (Command::Type::SetCountIn, 0.0f, state.countInBars);
             postSimple (Command::Type::Play);
             if (syncMode == SyncMode::Click)
                 message ("Click Sync", "Waiting for click", 2000);
@@ -743,7 +761,8 @@ void Firmware::buttonDown (const std::string& id)
         recordArmed = ! (eng.status().recording.load() || recordArmed);
         postSimple (Command::Type::SetRecord, recordArmed ? 1.0f : 0.0f);
         if (! playing())
-            message ("Record", recordArmed ? "Ready" : "Off", 900);
+            message ("Record", recordArmed ? (state.countInBars > 0 ? fmt ("Ready  Count %d", state.countInBars) : std::string ("Ready"))
+                                           : std::string ("Off"), 900);
         return;
     }
 
@@ -1642,6 +1661,23 @@ void Firmware::openSpecial()
                                         message ("Input Filter", state.inputFilter ? "On" : "Off");
                                     }));
                 break;
+            case 8:
+            {
+                static const int bars[] = { 0, 1, 2, 4 };
+                int current = 1;
+                for (int i = 0; i < 4; ++i)
+                    if (bars[i] == state.countInBars)
+                        current = i;
+                open (choicePrompt (Menu::Setup, "Count-In", { "0 Off", "1 1 Bar", "2 2 Bars", "4 4 Bars" }, current,
+                                    [this] (int c) {
+                                        const int n = bars[std::clamp (c, 0, 3)];
+                                        state.countInBars = n;
+                                        postSimple (Command::Type::SetCountIn, 0.0f, n);
+                                        changed();
+                                        message ("Count-In", n == 0 ? std::string ("Off") : fmt ("%d Bar%s", n, n > 1 ? "s" : ""));
+                                    }));
+                break;
+            }
             case 7:
             {
                 const double used = state.totalSampleSeconds();
@@ -2220,6 +2256,8 @@ void Firmware::segmentButton (const std::string& id)
         for (size_t i = 1; i < kMetronomeTicks.size(); ++i)
             if (state.metronome && kMetronomeTicks[i] == state.metronomeTicks)
                 current = (int) i;
+        // Whatever the engine had, it now follows what the LCD shows.
+        postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
         auto p = choicePrompt (Menu::Programming, "Metronome", kMetronomeNames, current, [this] (int c) {
             state.metronome = c > 0;
             if (c > 0)
