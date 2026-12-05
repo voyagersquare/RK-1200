@@ -67,7 +67,7 @@ public:
         }
     };
 
-    enum class FaderMode { Mix, TuneDecay, Multi, Truncate, Loop };
+    enum class FaderMode { Mix, TuneDecay, Multi, Truncate, Loop, Off };
 
     Firmware (Engine& engine, Host& host);
 
@@ -262,6 +262,15 @@ private:
     bool fadersControlDecay = false; ///< Set-up 18
     Multi multi;
     int editPad = 0;                 ///< pad being truncated / looped
+    /** Set-up, Sample, Disk and Sync stay open between functions, as on the hardware: when a
+        function ends the LCD returns to that menu's prompt until the menu button is pressed again. */
+    Menu stickyMenu = Menu::None;
+    void exitMenu();
+    void reopenMenu (Menu m);
+    std::array<float, kNumChannels> offFaders {}; ///< fader caps while no fader mode is lit
+    /** "1▮2▮3▮…": every channel with a bar as high as its fader (custom LCD characters 1–7). */
+    std::string channelBars() const;
+    std::string faderModeName() const;
     int seenLoopStarts = 0;
     uint32_t loopFlashAt = 0;        ///< when the current pass began (ms), 0 = none
     /** Truncate: faders 1/2 = start coarse/fine, 3/4 = end coarse/fine. Loop: 1/2 = loop

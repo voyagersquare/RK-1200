@@ -144,10 +144,15 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
 
 - **Bank** prebacuje banke A → B → C → D. Pad *n* svake banke svira na izlaznom kanalu *n*
   (dok mu Set-up 17 ne dodijeli drugi kanal).
-- Tipka lijevo od fadera bira što faderi rade:
-  - **Mix**: glasnoća kanala 1–8
+- Tipka lijevo od fadera bira što faderi rade. Svaki pritisak ide na sljedeći način, u krug kao
+  na pravom uređaju:
   - **Tune/Decay**: ugađanje ili decay padova trenutne banke (što od toga, bira Set-up 18)
-  - **Multi Mode**: visina ili glasnoća 8 multi padova (pali ga Set-up 11 ili 12)
+  - **Mix**: glasnoća kanala 1–8 (u tom načinu program počinje)
+  - **Multi Mode**: visina ili glasnoća 8 multi padova (samo ako je uključen Set-up 11 ili 12)
+  - **sve ugašeno**: sve tri lampice se gase i faderi ne mijenjaju ništa dok ne odabereš način
+- Kad uđeš u način ili pomakneš fader, LCD pokazuje sve kanale: `1▮2▮3▮4▮5▮6▮7▮8▮`. Uz svaki broj
+  je stupić visok kao položaj fadera, a `_` je fader na dnu. Gornji redak pokazuje način i
+  vrijednost fadera koji pomičeš (npr. `Tune A2  +1.5`).
 - **Tap/Repeat**:
   - kad je zaustavljen, tapkanjem određuješ tempo
   - kad držiš pad i Tap/Repeat zajedno, udarac se ponavlja u ritmu Auto Correct postavke (i snima se)
@@ -199,6 +204,14 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 | **Mix Change** | prebacuje na spremljeni mix 1–8 (vidi Set-up 15) |
 
 ## Set-up (upiši dvije znamenke)
+
+Set-up, Sample, Disk i Sync ostaju otvoreni dok ih sam ne zatvoriš, kao na pravom uređaju:
+- Kad funkcija završi (ili je završiš s **Enter**), LCD se vraća na upit tog izbornika (npr.
+  `Set-up Function?`), a lampica ostaje upaljena. Odmah možeš utipkati sljedeći broj, npr. 11,
+  pa 19, pa 17, bez ponovnog pritiska na Set-up.
+- Izbornik se zatvara ponovnim pritiskom na njegov gumb, prelaskom u drugi izbornik, tipkom
+  **Record/Edit** ili tipkom **Song/Segment**. Run/Stop ga ne zatvara, pa možeš slušati sekvencu
+  dok uređuješ zvukove.
 
 | Broj | Funkcija |
 |---|---|

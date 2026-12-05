@@ -123,6 +123,15 @@ inline const uint8_t* lcdGlyph (int ch) noexcept
     track), 0x18–0x1D are the same with a tick marking the start of a bar. */
 inline void lcdColumns (int ch, uint8_t out[5]) noexcept
 {
+    if (ch >= 1 && ch <= 7)
+    {
+        // Fader bars: `ch` dots high from the bottom row, three columns wide.
+        const auto bar = (uint8_t) (((1u << ch) - 1u) << (7 - ch));
+        out[0] = 0;
+        out[1] = out[2] = out[3] = bar;
+        out[4] = 0;
+        return;
+    }
     if (ch >= 0x10 && ch <= 0x1D && (ch & 7) <= 5)
     {
         const int filled = ch & 7;

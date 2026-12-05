@@ -73,6 +73,13 @@ struct Rig
         settle();
     }
 
+    /** Opens a menu unless it is already open (menus stay open between functions). */
+    void menu (const std::string& id)
+    {
+        if (! fw.ledOn (id + "Led"))
+            press (id);
+    }
+
     void keys (const std::string& digits)
     {
         for (char c : digits)
@@ -142,7 +149,7 @@ void testSetupMenuAndLed()
     Rig r;
     r.press ("setup");
     std::printf ("  set-up %s\n", r.screen().c_str());
-    CHECK (r.lcd (0) == "Set-up          ");
+    CHECK (r.lcd (0) == "Set-up Function?");
     CHECK (startsWith (r.lcd (1), "Select 11-23"));
     CHECK (r.fw.ledOn ("setupLed"));
     CHECK (! r.fw.ledOn ("diskLed"));
@@ -152,9 +159,13 @@ void testSetupMenuAndLed()
     CHECK (startsWith (r.lcd (0), "14 Dynamic"));
     r.press ("key9");
     CHECK (r.fw.project().dynamicButtons);
-    CHECK (! r.fw.ledOn ("setupLed")); // the menu has closed
+    CHECK (r.fw.ledOn ("setupLed"));               // the menu stays open …
+    CHECK (r.lcd (0) == "Set-up Function?");      // … back at its prompt
+    r.keys ("14");                                 // straight into the next function
+    CHECK (startsWith (r.lcd (0), "14 Dynamic"));
+    r.press ("enter");
+    CHECK (r.lcd (0) == "Set-up Function?");
 
-    r.press ("setup");
     r.press ("setup"); // pressing it again leaves the menu
     CHECK (! r.fw.ledOn ("setupLed"));
     CHECK (startsWith (r.lcd (0), "Segment 00"));
@@ -163,11 +174,11 @@ void testSetupMenuAndLed()
 void testOtherMenuLeds()
 {
     Rig r;
-    r.press ("disk");
+    r.menu ("disk");
     CHECK (r.fw.ledOn ("diskLed"));
-    r.press ("sync");
+    r.menu ("sync");
     CHECK (r.fw.ledOn ("syncLed") && ! r.fw.ledOn ("diskLed"));
-    r.press ("sample");
+    r.menu ("sample");
     CHECK (r.fw.ledOn ("sampleLed") && ! r.fw.ledOn ("syncLed"));
     std::printf ("  sample %s\n", r.screen().c_str());
 }
@@ -338,18 +349,18 @@ void testMixes()
 {
     Rig r;
     r.fw.setFader (0, 0.3f);
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("15");
     r.keys ("2");
     r.press ("enter");
     r.fw.setFader (0, 0.9f);
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("16");
     r.keys ("2");
     r.press ("enter");
     CHECK (std::abs (r.fw.project().channels[0].volume - 0.3f) < 1.0e-6f);
 
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("16");
     r.keys ("5");
     r.press ("enter");
@@ -363,7 +374,7 @@ void testSoundFunctions()
     CHECK (r.fw.project().pads[0].sample != nullptr);
 
     // 17 Channel Assign: A1 → channel 8
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("17");
     r.pad (0);
     r.keys ("8");
@@ -371,7 +382,7 @@ void testSoundFunctions()
     CHECK (r.fw.project().pads[0].params.channel == 7);
 
     // 19 Loop/Truncate → Truncate, start at 50 % with fader 1, confirm cut.
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("19");
     r.pad (0);
     r.press ("key1");
@@ -385,14 +396,14 @@ void testSoundFunctions()
 
     // 23 Special → 6 Reverse
     const int16_t last = r.fw.project().pads[0].sample->pcm.back();
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("23");
     r.press ("key6");
     r.pad (0);
     CHECK (r.fw.project().pads[0].sample->pcm.front() == last);
 
     // 23 Special → 4 Copy Sound A1 → A2
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("23");
     r.press ("key4");
     r.pad (0);
@@ -401,14 +412,14 @@ void testSoundFunctions()
     CHECK (r.fw.project().pads[1].params.channel == -1);
 
     // 20 Delete Sound
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("20");
     r.pad (0);
     r.press ("key9");
     CHECK (r.fw.project().pads[0].sample == nullptr);
 
     // 23 Special → 8 Memory status
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("23");
     r.fw.setTime (r.clock);
     r.fw.buttonDown ("key8");
@@ -420,7 +431,7 @@ void testMultiPitch()
 {
     Rig r;
     r.loadSound (3, 2000, "SNARE");
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("11");
     r.pad (3);
     CHECK (r.fw.faderMode() == rk::Firmware::FaderMode::Multi);
@@ -429,7 +440,7 @@ void testMultiPitch()
     r.fw.setFader (7, 1.0f);
     CHECK (std::abs (r.fw.faderValue (7) - 1.0f) < 1.0e-6f);
 
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("13");
     CHECK (r.fw.faderMode() == rk::Firmware::FaderMode::Mix);
     CHECK (! r.fw.ledOn ("multiLed"));
@@ -438,12 +449,12 @@ void testMultiPitch()
 void testDiskRequests()
 {
     Rig r;
-    r.press ("disk");
+    r.menu ("disk");
     std::printf ("  disk %s\n", r.screen().c_str());
     r.press ("key1");
-    r.press ("disk");
+    r.menu ("disk");
     r.press ("key0");
-    r.press ("disk");
+    r.menu ("disk");
     r.press ("key6");
     CHECK (r.host.requests.size() == 3);
     if (r.host.requests.size() == 3)
@@ -494,11 +505,11 @@ void testRecordLedAndTransport()
 void testLiveSampling()
 {
     Rig r;
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key2"); // Assign Voice
     r.pad (5);        // → A6
 
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key1"); // VU mode
     std::vector<float> tone (9600);
     for (size_t i = 0; i < tone.size(); ++i)
@@ -509,19 +520,19 @@ void testLiveSampling()
     CHECK (r.lcd (1)[0] == (char) 0x7F && r.lcd (1)[12] == (char) 0x7F); // about -6 dB
     r.press ("enter");
 
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key4"); // Threshold
     r.press ("left");
     r.press ("left");
     CHECK (r.fw.project().thresholdDb == -32.0f);
     r.press ("enter");
 
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key5"); // Sample Length 0.5 s
     r.keys ("5");
     r.press ("enter");
 
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key7"); // Arm
     r.feed (std::vector<float> (4800, 0.0f));
     std::printf ("  armed %s\n", r.screen().c_str());
@@ -537,7 +548,7 @@ void testLiveSampling()
         CHECK (std::abs ((double) s->size() - 0.5 * rk::kNativeSampleRate) < 3.0);
     CHECK (r.fw.selectedPad() == 5);
 
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key9"); // Force, then cancel with Enter
     r.press ("enter");
     CHECK (r.engine.status().samplerState.load() == (int) rk::SamplerState::Idle);
@@ -584,7 +595,7 @@ void testRecordProgressLine()
 void testSamplingSource()
 {
     Rig r;
-    r.press ("sample");
+    r.menu ("sample");
     r.press ("key1"); // VU
     CHECK (startsWith (r.lcd (0), "VU In"));
     r.fw.setTime (r.clock);
@@ -605,7 +616,7 @@ void testSamplingSource()
 void testSyncMenus()
 {
     Rig r;
-    r.press ("sync");
+    r.menu ("sync");
     r.press ("key3");   // SMPTE
     r.press ("key2");   // 25 fps
     std::printf ("  smpte start %s\n", r.screen().c_str());
@@ -623,15 +634,17 @@ void testSyncMenus()
     std::printf ("  monitor %s\n", r.screen().c_str());
     CHECK (startsWith (r.lcd (1), "In 00:59:58:"));
     r.press ("enter");
+    CHECK (startsWith (r.lcd (0), "Sync"));    // back at the Sync prompt
+    r.press ("sync");                          // leave the menu
     CHECK (r.lcd (0).find ("SMPTE") != std::string::npos);
 
-    r.press ("sync");
+    r.menu ("sync");
     r.press ("key4");   // Click
     r.press ("key2");   // click = 1/8
     CHECK (r.engine.status().syncMode.load() == (int) rk::SyncMode::Click);
     CHECK (r.fw.project().clickTicks == rk::kPpqn / 2);
 
-    r.press ("sync");
+    r.menu ("sync");
     r.press ("key1");
     CHECK (r.engine.status().syncMode.load() == (int) rk::SyncMode::Internal);
 }
@@ -672,7 +685,7 @@ void testCountInAndMetronome()
 
     // Set-up 23 / 9: count-in off.
     Rig r;
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("23");
     r.press ("key9");
     r.press ("key0");
@@ -688,7 +701,7 @@ void testTruncateCoarseFine()
 {
     Rig r;
     r.loadSound (0, 26040, "ONE SECOND"); // fine fader spans 1/16 of it: 1627 frames
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("19");
     r.pad (0);
     r.press ("key1");
@@ -708,7 +721,7 @@ void testTruncateCoarseFine()
     // Loop: faders 1 and 2.
     r.press ("enter");
     r.press ("key7");
-    r.press ("setup");
+    r.menu ("setup");
     r.keys ("19");
     r.pad (0);
     r.press ("key2");
@@ -745,6 +758,56 @@ void testLoopFlash()
     CHECK (r.fw.ledFlash ("runStopLed") > 0.5f);
 }
 
+
+void testFaderModeCycle()
+{
+    // The hardware's order: Tune/Decay → Mix → Multi Mode → all off → Tune/Decay. Start in Mix.
+    Rig r;
+    using FM = rk::Firmware::FaderMode;
+    CHECK (r.fw.faderMode() == FM::Mix);
+    r.fw.setFader (0, 0.0f);
+    r.fw.setFader (1, 1.0f);
+    std::printf ("  mix %s\n", r.screen().c_str());
+    CHECK (r.lcd (1)[0] == '1' && r.lcd (1)[1] == '_' && r.lcd (1)[2] == '2' && r.lcd (1)[3] == 7); // ch 1 down, ch 2 up
+    r.clock += 3000;
+    r.fw.tick (r.clock);
+
+    r.press ("perfMode"); // no multi set up: straight to all off
+    CHECK (r.fw.faderMode() == FM::Off);
+    CHECK (! r.fw.ledOn ("tuneDecayLed") && ! r.fw.ledOn ("mixLed") && ! r.fw.ledOn ("multiLed"));
+    const float vol = r.fw.project().channels[2].volume;
+    r.fw.setFader (2, 0.1f);                              // moves the cap, changes nothing
+    CHECK (r.fw.project().channels[2].volume == vol);
+    CHECK (r.fw.faderValue (2) == 0.1f);
+
+    r.fw.setTime (r.clock);
+    r.fw.buttonDown ("perfMode");
+    std::printf ("  tune/decay %s\n", r.screen().c_str());
+    CHECK (r.fw.faderMode() == FM::TuneDecay && r.fw.ledOn ("tuneDecayLed"));
+    CHECK (startsWith (r.lcd (0), "Tune"));
+    const auto bars = r.lcd (1);
+    CHECK (bars[0] == '1' && bars[2] == '2' && bars[14] == '8');
+    for (int i = 1; i < 16; i += 2)
+        CHECK (bars[(size_t) i] == '_' || (bars[(size_t) i] >= 1 && bars[(size_t) i] <= 7));
+    r.fw.buttonUp ("perfMode");
+
+    r.press ("perfMode");
+    CHECK (r.fw.faderMode() == FM::Mix && r.fw.ledOn ("mixLed"));
+
+    // With a Multi Pitch set up the cycle includes Multi Mode.
+    r.loadSound (0, 1000, "KICK");
+    r.menu ("setup");
+    r.keys ("11");
+    r.pad (0);
+    r.press ("setup");
+    while (r.fw.faderMode() != FM::Mix)
+        r.press ("perfMode");
+    r.press ("perfMode");
+    CHECK (r.fw.faderMode() == FM::Multi && r.fw.ledOn ("multiLed"));
+    r.press ("perfMode");
+    CHECK (r.fw.faderMode() == FM::Off && ! r.fw.ledOn ("multiLed"));
+}
+
 } // namespace
 
 int main()
@@ -771,6 +834,7 @@ int main()
         { "count-in and metronome", testCountInAndMetronome },
         { "truncate coarse/fine", testTruncateCoarseFine },
         { "loop flash", testLoopFlash },
+        { "fader mode cycle", testFaderModeCycle },
     };
 
     for (const auto& [name, fn] : tests)
