@@ -25,8 +25,6 @@ juce::Result load (const juce::File& file, LoadedFile& out);
 
 /** Reads any format JUCE understands (WAV, AIFF, FLAC, Ogg…) and samples it to 12 bits. */
 SamplePtr importAudioFile (const juce::File& file, const SamplingOptions& options, juce::String& error);
-/** Length of an audio file in seconds (0 if unreadable), without decoding it. */
-double audioFileSeconds (const juce::File& file);
 
 /** Writes a sound back out as a 16-bit WAV at the native rate. */
 juce::Result exportSample (const SampleData& sample, const juce::File& file);

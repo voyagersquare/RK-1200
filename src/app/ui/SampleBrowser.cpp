@@ -17,20 +17,12 @@ juce::String padLabel (int pad)
     return juce::String::charToString ((juce::juce_wchar) ('A' + padBank (pad))) + juce::String (padChannel (pad) + 1);
 }
 
-/** Long files are previewed from their beginning only, so browsing stays quick; the whole
-    file is converted when it is loaded. */
-constexpr double kPreviewSeconds = 30.0;
-constexpr int kMaxSpeedSemitones = 12;
-
 /** The folder the browser opened last (remembered between runs); first time: Samples. */
 juce::File lastFolder()
 {
     return AppFolders::lastFolder ("samples", AppFolders::samples());
 }
 } // namespace
-
-int SampleBrowser::speedSemitones = 0;
-bool SampleBrowser::tuneBackOn = true;
 
 SampleBrowser::SampleBrowser (Controller& c, int p)
     : ctl (c),
@@ -71,28 +63,6 @@ SampleBrowser::SampleBrowser (Controller& c, int p)
 
     cancelButton.onClick = [this] { close(); };
     addAndMakeVisible (cancelButton);
-
-    // Sampling speed: faster fits a longer sound into memory; tune the pad back down for
-    // the original speed and the gritty sound.
-    slower.setTooltip ("Sample slower (one semitone down)");
-    faster.setTooltip ("Sample faster (one semitone up): more time fits into memory");
-    slower.onClick = [this] { changeSpeed (-1); };
-    faster.onClick = [this] { changeSpeed (+1); };
-    addAndMakeVisible (slower);
-    addAndMakeVisible (faster);
-    speedLabel.setJustificationType (juce::Justification::centred);
-    speedLabel.setColour (juce::Label::textColourId, juce::Colours::white);
-    speedLabel.setTooltip ("Sampling speed in semitones and as a ratio");
-    addAndMakeVisible (speedLabel);
-    tuneBack.setToggleState (tuneBackOn, juce::dontSendNotification);
-    tuneBack.setTooltip ("After loading, tune the pad by the opposite amount so it plays at the original speed");
-    tuneBack.onClick = [this] {
-        tuneBackOn = tuneBack.getToggleState();
-        if (autoplay.getToggleState())
-            play(); // hear the difference
-    };
-    addAndMakeVisible (tuneBack);
-    changeSpeed (0);
 
     info.setColour (juce::Label::textColourId, juce::Colours::white.withAlpha (0.85f));
     info.setText ("Select a sound: it plays as it will sound on the pad (12-bit, 26.04 kHz).", juce::dontSendNotification);
@@ -137,26 +107,18 @@ void SampleBrowser::resized()
     auto r = getLocalBounds().reduced (12);
     auto buttons = r.removeFromBottom (40);
     r.removeFromBottom (6);
-    auto infoRow = r.removeFromBottom (26);
-    tuneBack.setBounds (infoRow.removeFromRight (190));
-    info.setBounds (infoRow);
+    info.setBounds (r.removeFromBottom (26));
     r.removeFromBottom (136 + 6);      // waveform
     browser.setBounds (r);
 
-    cancelButton.setBounds (buttons.removeFromRight (110));
-    buttons.removeFromRight (8);
-    loadButton.setBounds (buttons.removeFromRight (170));
-    playButton.setBounds (buttons.removeFromLeft (84));
-    buttons.removeFromLeft (8);
-    autoplay.setBounds (buttons.removeFromLeft (140));
-    buttons.removeFromLeft (4);
-    favouritesButton.setBounds (buttons.removeFromLeft (150));
-
-    // − [speed] + between FAVORITES and Load.
-    auto speed = buttons.reduced (8, 0);
-    slower.setBounds (speed.removeFromLeft (44));
-    faster.setBounds (speed.removeFromRight (44));
-    speedLabel.setBounds (speed);
+    cancelButton.setBounds (buttons.removeFromRight (128));
+    buttons.removeFromRight (10);
+    loadButton.setBounds (buttons.removeFromRight (192));
+    playButton.setBounds (buttons.removeFromLeft (104));
+    buttons.removeFromLeft (12);
+    autoplay.setBounds (buttons.removeFromLeft (160));
+    buttons.removeFromLeft (10);
+    favouritesButton.setBounds (buttons.removeFromLeft (160));
 }
 
 void SampleBrowser::paint (juce::Graphics& g)
@@ -337,27 +299,11 @@ void SampleBrowser::browserRootChanged (const juce::File& newRoot)
     AppFolders::setLastFolder ("samples", newRoot);
 }
 
-void SampleBrowser::changeSpeed (int semitones)
-{
-    speedSemitones = juce::jlimit (-kMaxSpeedSemitones, kMaxSpeedSemitones, speedSemitones + semitones);
-    speedLabel.setText (speedSemitones == 0 ? juce::String ("Speed 1x")
-                                            : (speedSemitones > 0 ? "+" : "") + juce::String (speedSemitones) + " st  x"
-                                                  + juce::String (speedRatio(), 2),
-                        juce::dontSendNotification);
-    speedLabel.setFont (juce::FontOptions (19.0f, juce::Font::bold));
-    if (semitones != 0 && current.existsAsFile())
-        audition (current);
-}
-
 void SampleBrowser::audition (const juce::File& file)
 {
     current = file;
     juce::String error;
-    auto options = ctl.samplingOptions();
-    options.speed = speedRatio();
-    fullSeconds = ProjectIO::audioFileSeconds (file) / options.speed;
-    options.maxSeconds = kPreviewSeconds;
-    sound = ProjectIO::importAudioFile (file, options, error);
+    sound = ProjectIO::importAudioFile (file, ctl.samplingOptions(), error);
     loadButton.setEnabled (sound != nullptr);
 
     if (sound == nullptr)
@@ -367,12 +313,9 @@ void SampleBrowser::audition (const juce::File& file)
     }
     else
     {
-        juce::String text = file.getFileName() + "   " + juce::String (fullSeconds, 2) + " s";
-        if (speedSemitones != 0)
-            text << "  (at " << (speedSemitones > 0 ? "+" : "") << speedSemitones << " st)";
-        if (fullSeconds > sound->seconds() + 0.05)
-            text << "  preview: first " << juce::String ((int) kPreviewSeconds) << " s";
-        info.setText (text, juce::dontSendNotification);
+        info.setText (file.getFileName() + "   " + juce::String (sound->seconds(), 2) + " s"
+                          + (sound->seconds() >= ctl.project().sampleSeconds - 0.01 ? "  (cut to sample length)" : ""),
+                      juce::dontSendNotification);
         if (autoplay.getToggleState())
             play();
     }
@@ -382,7 +325,7 @@ void SampleBrowser::audition (const juce::File& file)
 void SampleBrowser::play()
 {
     if (sound != nullptr)
-        ctl.firmware().previewSample (sound, tuneBack.getToggleState() ? (float) -speedSemitones : 0.0f);
+        ctl.firmware().previewSample (sound);
 }
 
 void SampleBrowser::loadAndClose()
@@ -391,25 +334,7 @@ void SampleBrowser::loadAndClose()
         return;
     AppFolders::setLastFolder ("samples", current.getParentDirectory());
     ctl.firmware().previewSample (nullptr);
-
-    // The preview may hold only the beginning: convert the whole file now.
-    if (fullSeconds > sound->seconds() + 0.05)
-    {
-        juce::String error;
-        auto options = ctl.samplingOptions();
-        options.speed = speedRatio();
-        if (auto whole = ProjectIO::importAudioFile (current, options, error))
-            sound = std::move (whole);
-    }
-
     ctl.firmware().sampleImported (pad, sound);
-    if (speedSemitones != 0 && tuneBack.getToggleState())
-    {
-        // Back to the original speed on the pad: the sound keeps the sped-up sampling's grit.
-        ctl.firmware().setPadTune (pad, (float) -speedSemitones);
-        if (std::abs (speedSemitones) > 7)
-            ctl.firmware().message ("Tune back", "Range is -8..+7", 2500);
-    }
     loaded = true;
     close();
 }

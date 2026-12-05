@@ -254,9 +254,7 @@ void Engine::handle (const Command& c) noexcept
             {
                 preview.sample = c.sample;
                 preview.end = (uint32_t) c.sample->pcm.size();
-                // Played like a pad: the clock follows the tuning (c.value, semitones).
-                preview.increment = kNativeSampleRate / internalRate
-                                    * std::pow (2.0, std::clamp ((double) c.value, (double) kMinTune, (double) kMaxTune) / 12.0);
+                preview.increment = kNativeSampleRate / internalRate;
                 preview.gain = 0.9f;
                 preview.active = true;
             }
