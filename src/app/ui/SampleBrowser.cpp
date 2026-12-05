@@ -37,7 +37,7 @@ SampleBrowser::SampleBrowser (Controller& c, int p)
     // Taller rows: the file names are drawn at 70 % of the row height.
     std::function<void (juce::Component&)> enlarge = [&enlarge] (juce::Component& c) {
         if (auto* list = dynamic_cast<juce::ListBox*> (&c))
-            list->setRowHeight (36);
+            list->setRowHeight (29);
         for (auto* child : c.getChildren())
             enlarge (*child);
     };
@@ -84,7 +84,7 @@ void SampleBrowser::show (Controller& controller, int pad)
 {
     juce::DialogWindow::LaunchOptions o;
     auto* content = new SampleBrowser (controller, pad);
-    content->setSize (1180, 820);
+    content->setSize (944, 656);
     o.content.setOwned (content);
     o.dialogTitle = "Load sound into pad " + padLabel (pad);
     o.dialogBackgroundColour = kBackground;
@@ -96,29 +96,29 @@ void SampleBrowser::show (Controller& controller, int pad)
 
 juce::Rectangle<int> SampleBrowser::waveformArea() const
 {
-    auto r = getLocalBounds().reduced (16);
-    r.removeFromBottom (56);           // buttons
-    r.removeFromBottom (36);           // info line
-    return r.removeFromBottom (170);
+    auto r = getLocalBounds().reduced (12);
+    r.removeFromBottom (46);           // buttons
+    r.removeFromBottom (32);           // info line
+    return r.removeFromBottom (136);
 }
 
 void SampleBrowser::resized()
 {
-    auto r = getLocalBounds().reduced (16);
-    auto buttons = r.removeFromBottom (48);
-    r.removeFromBottom (8);
-    info.setBounds (r.removeFromBottom (32));
-    r.removeFromBottom (170 + 8);      // waveform
+    auto r = getLocalBounds().reduced (12);
+    auto buttons = r.removeFromBottom (40);
+    r.removeFromBottom (6);
+    info.setBounds (r.removeFromBottom (26));
+    r.removeFromBottom (136 + 6);      // waveform
     browser.setBounds (r);
 
-    cancelButton.setBounds (buttons.removeFromRight (160));
-    buttons.removeFromRight (12);
-    loadButton.setBounds (buttons.removeFromRight (240));
-    playButton.setBounds (buttons.removeFromLeft (130));
-    buttons.removeFromLeft (16);
-    autoplay.setBounds (buttons.removeFromLeft (200));
+    cancelButton.setBounds (buttons.removeFromRight (128));
+    buttons.removeFromRight (10);
+    loadButton.setBounds (buttons.removeFromRight (192));
+    playButton.setBounds (buttons.removeFromLeft (104));
     buttons.removeFromLeft (12);
-    favouritesButton.setBounds (buttons.removeFromLeft (200));
+    autoplay.setBounds (buttons.removeFromLeft (160));
+    buttons.removeFromLeft (10);
+    favouritesButton.setBounds (buttons.removeFromLeft (160));
 }
 
 void SampleBrowser::paint (juce::Graphics& g)

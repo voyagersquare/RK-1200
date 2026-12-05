@@ -17,7 +17,8 @@ jobs:
         run: cmake -S . -B build -A x64
 
       - name: Build
-        run: cmake --build build --config Release --parallel
+        # A bounded number of compiler processes: unbounded, the runner can run out of memory (C1060).
+        run: cmake --build build --config Release --parallel 3
 
       - name: Test core
         run: ctest --test-dir build -C Release --output-on-failure

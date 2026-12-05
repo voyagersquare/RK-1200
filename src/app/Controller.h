@@ -45,6 +45,7 @@ public:
     float knobValue (const juce::String& id) const { return fw.knobValue (id.toStdString()); }
     void setKnob (const juce::String& id, float value) { fw.setTime (nowMs()); fw.setKnob (id.toStdString(), value); }
     bool isLedOn (const juce::String& id) const { return fw.ledOn (id.toStdString()); }
+    float ledFlash (const juce::String& id) const { return fw.ledFlash (id.toStdString()); }
     juce::String lcdLine (int line) const { return juce::String (fw.lcdLine (line)); }
 
     // --- Project / files --------------------------------------------------------------

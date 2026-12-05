@@ -120,13 +120,19 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
 - Dok je miš iznad kontrole, u oblačiću piše njezina točna vrijednost.
 - **Desni klik** na kanal: *Reset*, *Copy* i *Paste* postavki kanala, te *Reset whole console*.
 - Prozor se može povećati i smanjiti, a omjer stranica ostaje isti.
+- Dok je mikser otvoren i aktivan, tipkovnica i dalje svira sampler (`A S D F G H J K`, Space,
+  Z, B…), pa možeš okidati padove i istovremeno namještati mikser.
+- Mikser stoji **iznad** glavnog prozora, pa mišem možeš klikati padove na panelu, a da
+  mikser ne nestane iza njega. To se isključuje desnim klikom na mikser (*Keep mixer window
+  on top*) ili u **View → Keep Mixer on Top**.
 
 ## Prečaci na tipkovnici računala
 
 | Tipka | Funkcija |
 |---|---|
 | `A S D F G H J K` | padovi 1–8 |
-| `0–9`, `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `0–9` (gornji red ili numerički dio), `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `+` / `−` na numeričkom dijelu | ▶ / ◀ |
 | `Space` | Run/Stop |
 | `Z` | Record |
 | `X` | Tap/Repeat |
@@ -139,16 +145,29 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
 
 - **Bank** prebacuje banke A → B → C → D. Pad *n* svake banke svira na izlaznom kanalu *n*
   (dok mu Set-up 17 ne dodijeli drugi kanal).
-- Tipka lijevo od fadera bira što faderi rade:
-  - **Mix**: glasnoća kanala 1–8
+- Tipka lijevo od fadera bira što faderi rade. Svaki pritisak ide na sljedeći način, u krug kao
+  na pravom uređaju:
   - **Tune/Decay**: ugađanje ili decay padova trenutne banke (što od toga, bira Set-up 18)
-  - **Multi Mode**: visina ili glasnoća 8 multi padova (pali ga Set-up 11 ili 12)
+  - **Mix**: glasnoća kanala 1–8 (u tom načinu program počinje)
+  - **Multi Mode**: visina ili glasnoća 8 multi padova (samo ako je uključen Set-up 11 ili 12)
+  - **sve ugašeno**: sve tri lampice se gase i faderi ne mijenjaju ništa dok ne odabereš način
+- Kad uđeš u način ili pomakneš fader, LCD pokazuje sve kanale: `1▮2▮3▮4▮5▮6▮7▮8▮`. Uz svaki broj
+  je stupić visok kao položaj fadera, a `_` je fader na dnu. Gornji redak pokazuje način i
+  vrijednost fadera koji pomičeš (npr. `Tune A2  +1.5`).
 - **Tap/Repeat**:
   - kad je zaustavljen, tapkanjem određuješ tempo
   - kad držiš pad i Tap/Repeat zajedno, udarac se ponavlja u ritmu Auto Correct postavke (i snima se)
   - kad pjesma čeka na korak *Trigger*, nastavlja je
 - **Record/Edit** priprema snimanje (LED-ica treperi), a **Run/Stop** ga pokreće. Udarci se
   snimaju kvantizirani na Auto Correct.
+- **Lampica iznad Run/Stop** svijetli dok segment svira. Na početku svakog novog kruga (prvi takt,
+  pa i kad pjesma prijeđe na sljedeći segment) kratko trepne i zatim jako bljesne crveno, kao znak da
+  je loop krenuo ispočetka.
+- **Pre-count (Count-In)**: kad snimanje kreneš iz zaustavljenog stanja, metronom prvo odbroji
+  jedan takt (1-2-3-4 u 4/4). Na LCD-u piše `Count-In 1/4` i brojevi `1 2 3 4`, a onda kreće
+  snimanje od početka segmenta. Udarac odsviran malo prije prve dobe (zadnja šesnaestinka odbrojavanja)
+  snima se na prvu dobu. Broj taktova (Off, 1, 2 ili 4) biraš u **Set-up 23 → 9 Count-In**. Kad
+  snimanje uključiš dok segment već svira, nema odbrojavanja (punch-in).
 
 ## Programming – Segment način (donji natpisi)
 
@@ -157,7 +176,7 @@ ili sljedeći segment.
 
 | Tipka | Funkcija |
 |---|---|
-| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje |
+| **Metronome** | Off, 1/4, 1/8, 1/8T, 1/16, 1/16T (birate s ◀ ▶ ili brojem), Enter potvrđuje. U novom projektu je uključen na 1/4 |
 | **Swing** | 50, 54, 58, 63, 67 ili 71 % |
 | **Copy** | kopira trenutni segment u drugi, uz izbor *Replace* (zamijeni) ili *Append* (nadoveži) |
 | **Time Signature** | broj doba u taktu (x/4) |
@@ -187,6 +206,14 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 
 ## Set-up (upiši dvije znamenke)
 
+Set-up, Sample, Disk i Sync ostaju otvoreni dok ih sam ne zatvoriš, kao na pravom uređaju:
+- Kad funkcija završi (ili je završiš s **Enter**), LCD se vraća na upit tog izbornika (npr.
+  `Set-up Function?`), a lampica ostaje upaljena. Odmah možeš utipkati sljedeći broj, npr. 11,
+  pa 19, pa 17, bez ponovnog pritiska na Set-up.
+- Izbornik se zatvara ponovnim pritiskom na njegov gumb, prelaskom u drugi izbornik, tipkom
+  **Record/Edit** ili tipkom **Song/Segment**. Run/Stop ga ne zatvara, pa možeš slušati sekvencu
+  dok uređuješ zvukove.
+
 | Broj | Funkcija |
 |---|---|
 | 11 | **Multi Pitch**: udari pad, a padovi 1–8 sviraju taj zvuk na 8 visina (faderi ih ugađaju) |
@@ -203,14 +230,18 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 | 22 | **MIDI Parameters**: MIDI kanal (Omni ili 1–16), pa Enter za osnovnu notu (pad A1) |
 | 23 | **Special**: vidi dolje |
 
-**Truncate:**
-- Fader 1 je početak, fader 2 kraj zvuka.
+**Truncate** (kao na pravom uređaju, dva fadera za svaku točku):
+- **Fader 1** grubo i **fader 2** fino određuju početak.
+- **Fader 3** grubo i **fader 4** fino određuju kraj.
+- Grubi fader pokriva cijeli zvuk, a fini 1/16 zvuka oko te točke (5–100 ms). Na ulasku u
+  Truncate fini faderi stoje na sredini, pa ne mijenjaju ništa dok ih ne pomakneš.
+- LCD pokazuje točke na desetinku milisekunde (`A1 Start 0.5313s`).
 - ◀ ▶ fino pomiču kraj za 1 ms.
 - Pad služi za preslušavanje.
 - Enter, pa 9 trajno reže zvuk i oslobađa memoriju; 7 zadržava cijeli zvuk, a rez vrijedi samo za reprodukciju.
 
 **Loop:**
-- Fader 1 ili ◀ ▶ postavljaju početak petlje.
+- **Fader 1** grubo i **fader 2** fino postavljaju početak petlje, a ◀ ▶ ga pomiču za 1 ms.
 - 9 pali, 7 gasi petlju, Enter je kraj.
 - Zvuk s petljom traje dok ga decay ne utiša ili dok ga ne prekine novi udarac.
 
@@ -223,6 +254,7 @@ Tipka lijevo od reda (LED **Song** / **Segment**) mijenja način rada.
 6. Reverse Sound
 7. Input Filter (anti-aliasing pri uzorkovanju: 1 uključen, 2 isključen)
 8. Memory Status
+9. Count-In: odbrojavanje prije snimanja (0 Off, 1, 2 ili 4 takta)
 
 ## Disk (jedna znamenka)
 

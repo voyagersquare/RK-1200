@@ -260,6 +260,7 @@ void testRecordingQuantises()
     rk::Engine e;
     e.prepare (48000.0);
     e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetCountIn, 0));
     e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 1.0f));
     e.postFromUi (cmd (rk::Command::Type::Play));
 
@@ -276,6 +277,66 @@ void testRecordingQuantises()
         CHECK (seg.events[0].tick == 24);
         CHECK (seg.events[0].pad == 3);
     }
+}
+
+void testCountIn()
+{
+    // 120 BPM, 4/4, one bar of count-in: the sequence (a hit on beat 1) starts after 2 s.
+    rk::Engine e;
+    e.prepare (48000.0);
+    auto s = std::make_shared<rk::SampleData>();
+    s->pcm.assign (2000, 1000);
+    auto c = cmd (rk::Command::Type::SetSample, 0);
+    c.sample = s.get();
+    e.postFromUi (c);
+    {
+        rk::ScopedSpinLock sl (e.sequences().lock);
+        rk::NoteEvent ev;
+        ev.tick = 0;
+        ev.pad = 0;
+        e.sequences().segments[0].insert (ev);
+    }
+    e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetCountIn, 1));
+    e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 1.0f));
+    e.postFromUi (cmd (rk::Command::Type::Play));
+
+    std::vector<float> l (256), r (256);
+    int beatsSeen = 0, lastBeat = 0, firstHitBlock = -1, clicks = 0;
+    for (int b = 0; b < 48000 * 3 / 256; ++b)
+    {
+        e.process (l.data(), r.data(), 256);
+        const int beat = e.status().countInBeat.load();
+        if (beat != lastBeat && beat > 0)
+            ++beatsSeen;
+        lastBeat = beat;
+        if (firstHitBlock < 0 && e.status().padHits[0].load() > 0)
+            firstHitBlock = b;
+        if (beat > 0)
+            for (float x : l)
+                if (std::fabs (x) > 0.05f) { ++clicks; break; }
+
+        // A hit just before the downbeat (in the last 1/16 of the count-in) is recorded on beat 1.
+        if (b == (int) (48000 * 1.97 / 256))
+            e.postFromUi (cmd (rk::Command::Type::TriggerPad, 3));
+    }
+    const double at = firstHitBlock * 256 / 48000.0;
+    std::printf ("  count-in beats %d, first segment hit at %.3f s\n", beatsSeen, at);
+    CHECK (beatsSeen == 4);
+    CHECK (e.status().countInBeats.load() == 4);
+    CHECK (std::fabs (at - 2.0) < 0.02);
+    CHECK (clicks > 0);
+    bool early = false;
+    for (int i = 0; i < e.sequences().segments[0].numEvents; ++i)
+        early = early || (e.sequences().segments[0].events[(size_t) i].pad == 3 && e.sequences().segments[0].events[(size_t) i].tick == 0);
+    CHECK (early);
+
+    // No count-in when not recording.
+    rk::Engine p;
+    p.prepare (48000.0);
+    p.postFromUi (cmd (rk::Command::Type::Play));
+    render (p, 512);
+    CHECK (p.status().countInBeat.load() == 0);
 }
 
 void testSongMode()
@@ -354,6 +415,7 @@ void testNoteRepeatAndErase()
     rk::Engine e;
     e.prepare (48000.0);
     e.postFromUi (cmd (rk::Command::Type::SetTempo, 0, 120.0f));
+    e.postFromUi (cmd (rk::Command::Type::SetCountIn, 0));
     e.postFromUi (cmd (rk::Command::Type::SetRecord, 0, 1.0f));
     e.postFromUi (cmd (rk::Command::Type::Play));
     auto rep = cmd (rk::Command::Type::NoteRepeat, 2);
@@ -1044,6 +1106,7 @@ int main()
         { "tune by clock", testTunePitchesByClock },
         { "sequencer timing", testSequencerTiming },
         { "recording quantises", testRecordingQuantises },
+        { "count-in", testCountIn },
         { "song mode", testSongMode },
         { "subsong and trigger", testSubsongAndTrigger },
         { "note repeat and erase", testNoteRepeatAndErase },

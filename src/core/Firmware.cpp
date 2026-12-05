@@ -44,9 +44,12 @@ const char* const kSetupNames[] = {
     "MIDI Params", "Special"
 };
 
+constexpr uint32_t kLoopBlinkMs = 70;   ///< Run/Stop LED dark at the start of a pass
+constexpr uint32_t kLoopFlashMs = 380;  ///< then flashing bright
+
 const std::vector<std::string> kSpecialNames {
     "1 Clear All Mem", "2 Clear Seqs", "3 Clear Sounds", "4 Copy Sound", "5 Swap Sounds",
-    "6 Reverse Sound", "7 Input Filter", "8 Memory Status"
+    "6 Reverse Sound", "7 Input Filter", "8 Memory Status", "9 Count-In"
 };
 
 const std::vector<std::string> kDiskNames {
@@ -128,6 +131,7 @@ void Firmware::resyncEngine()
     postSimple (Command::Type::SetMasterVolume, state.masterVolume);
     postSimple (Command::Type::SetMetronomeVolume, state.metronomeVolume);
     postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
+    postSimple (Command::Type::SetCountIn, 0.0f, state.countInBars);
     postSimple (Command::Type::SelectSegment, 0.0f, segment);
     postSimple (Command::Type::SelectSong, 0.0f, song);
     postSimple (Command::Type::SetPlayMode, 0.0f, (int) (songMode ? PlayMode::Song : PlayMode::Segment));
@@ -207,9 +211,26 @@ void Firmware::loadProject (ProjectState newState, const SequenceStore* sequence
     resyncEngine();
 }
 
+float Firmware::ledFlash (const std::string& id) const
+{
+    if (id != "runStopLed" || loopFlashAt == 0 || ! eng.status().playing.load())
+        return 0.0f;
+    const auto t = now - loopFlashAt;
+    if (t < kLoopBlinkMs || t >= kLoopBlinkMs + kLoopFlashMs)
+        return 0.0f;
+    const float x = 1.0f - (float) (t - kLoopBlinkMs) / (float) kLoopFlashMs;
+    return x * x; // bright at once, then fading
+}
+
 void Firmware::tick (uint32_t nowMs)
 {
     now = nowMs;
+
+    if (const int starts = eng.status().loopStarts.load (std::memory_order_relaxed); starts != seenLoopStarts)
+    {
+        seenLoopStarts = starts;
+        loopFlashAt = now == 0 ? 1 : now;
+    }
 
     if (needsResync)
         resyncEngine();
@@ -384,6 +405,20 @@ std::string Firmware::idleLine (int line) const
         return leftRight (step, rec);
     }
 
+    if (const int beat = st.countInBeat.load(); isPlaying && beat > 0)
+    {
+        const int beats = std::max (1, st.countInBeats.load());
+        if (line == 0)
+            return leftRight ("Count-In", fmt ("%d/%d", beat, beats));
+        // "1 2 3 4": the beats counted so far, the rest as dots (the last bar only, up to 8 beats).
+        const int perBar = std::min (8, std::max (1, beats / std::max (1, state.countInBars)));
+        const int inBar = (beat - 1) % perBar + 1;
+        std::string s;
+        for (int i = 1; i <= perBar; ++i)
+            s += (i <= inBar ? std::to_string (i) : std::string (".")) + (i < perBar ? " " : "");
+        return fit (s);
+    }
+
     if (line == 0 && isPlaying && st.recording.load())
         return leftRight (fmt ("Rec %02d", st.segment.load()), segmentPosition());
 
@@ -447,12 +482,18 @@ bool Firmware::ledOn (const std::string& id) const
     if (id == "segmentLed")    return ! songMode;
     if (id == "tuneDecayLed")  return faders == FaderMode::TuneDecay || faders == FaderMode::Truncate || faders == FaderMode::Loop;
     if (id == "mixLed")        return faders == FaderMode::Mix;
-    if (id == "multiLed")      return multi.active && (faders == FaderMode::Multi || blink);
+    if (id == "multiLed")      return multi.active && (faders == FaderMode::Multi || (blink && faders != FaderMode::Off));
     if (id == "bankALed")      return bank == 0;
     if (id == "bankBLed")      return bank == 1;
     if (id == "bankCLed")      return bank == 2;
     if (id == "bankDLed")      return bank == 3;
-    if (id == "runStopLed")    return st.playing.load() && ! (st.waitingForTrigger.load() && ! blink);
+    if (id == "runStopLed")
+    {
+        // A new pass of the loop: the LED blinks off for a moment, then flashes (ledFlash).
+        if (loopFlashAt != 0 && now - loopFlashAt < kLoopBlinkMs)
+            return false;
+        return st.playing.load() && ! (st.waitingForTrigger.load() && ! blink);
+    }
     if (id == "recordLed")
     {
         const bool armed = st.recording.load() || recordArmed;
@@ -478,6 +519,8 @@ void Firmware::open (Prompt p)
     }
     if (faders == FaderMode::Truncate || faders == FaderMode::Loop)
         faders = fadersBeforeEdit;
+    if (p.menu != Menu::None && p.menu != stickyMenu)
+        stickyMenu = Menu::None; // e.g. Tempo or a Programming button: the open menu is left
 
     prompt = std::move (p);
     typed.clear();
@@ -486,7 +529,28 @@ void Firmware::open (Prompt p)
 
 void Firmware::close()
 {
+    const auto m = stickyMenu;
     open ({});
+    if (m != Menu::None)
+        reopenMenu (m); // back to "Set-up Function?" (etc.), the menu stays lit
+}
+
+void Firmware::exitMenu()
+{
+    stickyMenu = Menu::None;
+    open ({});
+}
+
+void Firmware::reopenMenu (Menu m)
+{
+    switch (m)
+    {
+        case Menu::Setup:  openSetup(); break;
+        case Menu::Disk:   openDisk(); break;
+        case Menu::Sync:   openSync(); break;
+        case Menu::Sample: openSample(); break;
+        default:           stickyMenu = Menu::None; break;
+    }
 }
 
 Firmware::Prompt Firmware::numberPrompt (Menu m, std::string title, std::string prefix, int digits, int lo, int hi,
@@ -727,6 +791,9 @@ void Firmware::buttonDown (const std::string& id)
                     return;
                 }
             }
+            // The click follows the panel setting, whatever happened before.
+            postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
+            postSimple (Command::Type::SetCountIn, 0.0f, state.countInBars);
             postSimple (Command::Type::Play);
             if (syncMode == SyncMode::Click)
                 message ("Click Sync", "Waiting for click", 2000);
@@ -740,10 +807,13 @@ void Firmware::buttonDown (const std::string& id)
 
     if (id == "record")
     {
+        if (stickyMenu != Menu::None)
+            exitMenu(); // back to the sequencer
         recordArmed = ! (eng.status().recording.load() || recordArmed);
         postSimple (Command::Type::SetRecord, recordArmed ? 1.0f : 0.0f);
         if (! playing())
-            message ("Record", recordArmed ? "Ready" : "Off", 900);
+            message ("Record", recordArmed ? (state.countInBars > 0 ? fmt ("Ready  Count %d", state.countInBars) : std::string ("Ready"))
+                                           : std::string ("Off"), 900);
         return;
     }
 
@@ -774,25 +844,35 @@ void Firmware::buttonDown (const std::string& id)
 
     if (id == "perfMode")
     {
-        if (faders == FaderMode::Mix)
-            faders = FaderMode::TuneDecay;
-        else if (faders == FaderMode::TuneDecay && multi.active)
-            faders = FaderMode::Multi;
-        else
+        // Tune/Decay → Mix → Multi Mode (when one is set up) → all off → Tune/Decay …
+        const auto from = faders;
+        if (faders == FaderMode::TuneDecay)
             faders = FaderMode::Mix;
-
-        if (faders == FaderMode::Mix)
-            message ("Faders", "Mix Volume", 900);
-        else if (faders == FaderMode::TuneDecay)
-            message ("Faders", fmt ("%s Bank %c", fadersControlDecay ? "Decay" : "Tune", 'A' + bank), 900);
+        else if (faders == FaderMode::Mix)
+            faders = multi.active ? FaderMode::Multi : FaderMode::Off;
+        else if (faders == FaderMode::Multi)
+            faders = FaderMode::Off;
         else
-            message ("Faders", multi.pitch ? "Multi Pitch" : "Multi Level", 900);
+            faders = FaderMode::TuneDecay;
+
+        if (faders == FaderMode::Off)
+        {
+            // The caps stay where they are, but move nothing until a mode is chosen again.
+            const auto keep = faders;
+            faders = from;
+            for (int i = 0; i < kNumChannels; ++i)
+                offFaders[(size_t) i] = faderValue (i);
+            faders = keep;
+            message ("Faders Off", "", 900);
+        }
+        else
+            message (faderModeName(), channelBars(), 2500);
         return;
     }
 
     if (id == "progMode")
     {
-        close();
+        exitMenu();
         songMode = ! songMode;
         postSimple (Command::Type::SetPlayMode, 0.0f, (int) (songMode ? PlayMode::Song : PlayMode::Segment));
         postSimple (Command::Type::SelectSong, 0.0f, song);
@@ -802,8 +882,8 @@ void Firmware::buttonDown (const std::string& id)
 
     // Menu buttons toggle their menu.
     auto toggleMenu = [this] (Menu m, void (Firmware::*openFn)()) {
-        if (prompt.menu == m)
-            close();
+        if (prompt.menu == m || stickyMenu == m)
+            exitMenu();
         else
             (this->*openFn)();
     };
@@ -1059,6 +1139,33 @@ void Firmware::padUp (int padInBank)
     }
 }
 
+std::string Firmware::faderModeName() const
+{
+    switch (faders)
+    {
+        case FaderMode::Mix:       return "Mix Volume";
+        case FaderMode::TuneDecay: return fmt ("%s  Bank %c", fadersControlDecay ? "Decay" : "Tune", 'A' + bank);
+        case FaderMode::Multi:     return multi.pitch ? "Multi Pitch" : "Multi Level";
+        case FaderMode::Truncate:  return "Truncate";
+        case FaderMode::Loop:      return "Loop";
+        case FaderMode::Off:       return "Faders Off";
+    }
+    return {};
+}
+
+std::string Firmware::channelBars() const
+{
+    // Characters 1–7 are bars 1–7 dots high; an empty channel shows '_' (as on the hardware).
+    std::string s;
+    for (int i = 0; i < kNumChannels; ++i)
+    {
+        const int h = (int) std::lround (std::clamp (faderValue (i), 0.0f, 1.0f) * 7.0f);
+        s += (char) ('1' + i);
+        s += h == 0 ? '_' : (char) h;
+    }
+    return s;
+}
+
 float Firmware::faderValue (int i) const
 {
     if (i < 0 || i >= kNumChannels)
@@ -1071,19 +1178,9 @@ float Firmware::faderValue (int i) const
         case FaderMode::Mix: return state.channels[(size_t) i].volume;
         case FaderMode::TuneDecay: return fadersControlDecay ? (float) pad.decay / kMaxDecay : norm (pad.tune);
         case FaderMode::Multi: return multi.pitch ? norm (multi.tune[(size_t) i]) : multi.level[(size_t) i];
-        case FaderMode::Truncate:
-        {
-            const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
-            const auto& p = state.pads[(size_t) editPad].params;
-            if (i == 0) return (float) p.start / len;
-            if (i == 1) return (float) (p.end == 0 ? len : (float) p.end) / len;
-            return 0.0f;
-        }
-        case FaderMode::Loop:
-        {
-            const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
-            return i == 0 ? (float) state.pads[(size_t) editPad].params.loopStart / len : 0.0f;
-        }
+        case FaderMode::Truncate: return i < 4 ? editFaders[(size_t) i] : 0.0f;
+        case FaderMode::Loop:     return i < 2 ? editFaders[(size_t) i] : 0.0f;
+        case FaderMode::Off:      return offFaders[(size_t) i];
     }
     return 0.0f;
 }
@@ -1103,7 +1200,7 @@ void Firmware::setFader (int i, float v)
             state.channels[(size_t) i].volume = v;
             pushChannel (i);
             if (showMessage)
-                message (fmt ("Channel %d", i + 1), fmt ("Volume %d", (int) std::lround (v * 99.0f)), 900);
+                message (fmt ("Mix   Ch%d  %2d", i + 1, (int) std::lround (v * 99.0f)), channelBars(), 1500);
             break;
 
         case FaderMode::TuneDecay:
@@ -1111,13 +1208,14 @@ void Firmware::setFader (int i, float v)
             {
                 params.decay = (int) std::lround (v * kMaxDecay);
                 if (showMessage)
-                    message (fmt ("Decay %s", padLabel (pad).c_str()), params.decay >= kMaxDecay ? "31 (Off)" : fmt ("%d", params.decay), 900);
+                    message (fmt ("Decay %s  ", padLabel (pad).c_str()) + (params.decay >= kMaxDecay ? std::string ("Off") : fmt ("%d", params.decay)),
+                             channelBars(), 1500);
             }
             else
             {
                 params.tune = std::round ((kMinTune + v * (kMaxTune - kMinTune)) * 10.0f) / 10.0f;
                 if (showMessage)
-                    message (fmt ("Tune %s", padLabel (pad).c_str()), fmt ("%+.1f", params.tune), 900);
+                    message (fmt ("Tune %s  %+.1f", padLabel (pad).c_str(), params.tune), channelBars(), 1500);
             }
             pushPad (pad);
             break;
@@ -1126,36 +1224,52 @@ void Firmware::setFader (int i, float v)
             if (multi.pitch)
             {
                 multi.tune[(size_t) i] = std::round ((kMinTune + v * (kMaxTune - kMinTune)) * 10.0f) / 10.0f;
-                message (fmt ("Multi Pitch %d", i + 1), fmt ("%+.1f", multi.tune[(size_t) i]), 900);
+                message (fmt ("M.Pitch %d %+.1f", i + 1, multi.tune[(size_t) i]), channelBars(), 1500);
             }
             else
             {
                 multi.level[(size_t) i] = v;
-                message (fmt ("Multi Level %d", i + 1), fmt ("%d", (int) std::lround (v * 99.0f)), 900);
+                message (fmt ("M.Level %d  %2d", i + 1, (int) std::lround (v * 99.0f)), channelBars(), 1500);
             }
             return;
 
         case FaderMode::Truncate:
         {
+            // Two faders per point, as on the hardware: coarse over the whole sound, fine
+            // around it.
+            if (i >= 4)
+                return;
+            msgUntil = 0; // show the points, not the hint
+            editFaders[(size_t) i] = v;
             auto& p = state.pads[(size_t) editPad].params;
             const uint32_t len = padLength (editPad);
-            const auto pos = (uint32_t) std::lround (v * len);
-            if (i == 0)
-                p.start = std::min (pos, (p.end == 0 ? len : p.end) - std::min<uint32_t> (1, len));
-            else if (i == 1)
-                p.end = std::max (pos, p.start + 1) >= len ? 0 : std::max (pos, p.start + 1);
+            if (i < 2)
+            {
+                const uint32_t end = p.end == 0 ? len : p.end;
+                p.start = std::min (coarseFine (editFaders[0], editFaders[1], len), end - std::min<uint32_t> (1, end));
+            }
             else
-                return;
+            {
+                const uint32_t end = std::max (coarseFine (editFaders[2], editFaders[3], len), p.start + 1);
+                p.end = end >= len ? 0 : end;
+            }
             pushPad (editPad);
             break;
         }
 
+        case FaderMode::Off:
+            offFaders[(size_t) i] = v;
+            return;
+
         case FaderMode::Loop:
         {
-            if (i != 0)
+            if (i >= 2)
                 return;
+            msgUntil = 0;
+            editFaders[(size_t) i] = v;
             auto& p = state.pads[(size_t) editPad].params;
-            p.loopStart = (uint32_t) std::lround (v * padLength (editPad));
+            const uint32_t len = padLength (editPad);
+            p.loopStart = std::min (coarseFine (editFaders[0], editFaders[1], len), len > 0 ? len - 1 : 0u);
             pushPad (editPad);
             break;
         }
@@ -1247,9 +1361,10 @@ void Firmware::tapTempo()
 
 void Firmware::openSetup()
 {
-    auto p = numberPrompt (Menu::Setup, "Set-up", "Option ", 2, 11, 23, [this] (int fn) { runSetup (fn); });
+    auto p = numberPrompt (Menu::Setup, "Set-up Function?", "Function ", 2, 11, 23, [this] (int fn) { runSetup (fn); });
     p.autoCommit = true;
     p.line2 = [] { return std::string ("Select 11-23"); };
+    stickyMenu = Menu::Setup;
     open (std::move (p));
 }
 
@@ -1459,6 +1574,30 @@ void Firmware::openMidiParams()
     open (std::move (p));
 }
 
+uint32_t Firmware::fineSpan (uint32_t length) const noexcept
+{
+    // The fine fader's whole travel: a sixteenth of the sound, between 5 and 100 ms.
+    const auto lo = (uint32_t) (kNativeSampleRate * 0.005), hi = (uint32_t) (kNativeSampleRate * 0.1);
+    return std::min (length, std::clamp (length / 16, lo, hi));
+}
+
+uint32_t Firmware::coarseFine (float coarse, float fine, uint32_t length) const noexcept
+{
+    const double v = (double) coarse * length + ((double) fine - 0.5) * fineSpan (length);
+    return (uint32_t) std::clamp (std::lround (v), 0L, (long) length);
+}
+
+void Firmware::syncEditFaders()
+{
+    // Coarse faders where the points are, fine faders centred.
+    const auto& p = state.pads[(size_t) editPad].params;
+    const auto len = (float) std::max<uint32_t> (1, padLength (editPad));
+    if (faders == FaderMode::Loop)
+        editFaders = { (float) p.loopStart / len, 0.5f, 0.0f, 0.0f };
+    else
+        editFaders = { (float) p.start / len, 0.5f, (float) (p.end == 0 ? len : (float) p.end) / len, 0.5f };
+}
+
 void Firmware::openTruncate (int pad)
 {
     editPad = pad;
@@ -1470,12 +1609,12 @@ void Firmware::openTruncate (int pad)
     p.menu = Menu::Setup;
     p.line1 = [this] {
         const auto& prm = state.pads[(size_t) editPad].params;
-        return fmt ("%s Start %.3fs", padLabel (editPad).c_str(), prm.start / kNativeSampleRate);
+        return fmt ("%s Start %.4fs", padLabel (editPad).c_str(), prm.start / kNativeSampleRate);
     };
     p.line2 = [this] {
         const auto& prm = state.pads[(size_t) editPad].params;
         const uint32_t end = prm.end == 0 ? padLength (editPad) : prm.end;
-        return fmt ("End %.3fs Ent", end / kNativeSampleRate);
+        return fmt ("End %.4fs Ent", end / kNativeSampleRate);
     };
     p.onArrow = [this] (int dir) { // fine-adjust the end point by 1 ms
         auto& prm = state.pads[(size_t) editPad].params;
@@ -1484,6 +1623,7 @@ void Firmware::openTruncate (int pad)
         const int end = std::clamp ((int) (prm.end == 0 ? len : prm.end) + step, (int) prm.start + 1, (int) len);
         prm.end = (uint32_t) end >= len ? 0 : (uint32_t) end;
         pushPad (editPad);
+        syncEditFaders();
     };
     p.onEnter = [this] {
         const int pad = editPad;
@@ -1510,7 +1650,8 @@ void Firmware::openTruncate (int pad)
     };
     open (std::move (p));
     faders = FaderMode::Truncate;
-    message ("Truncate " + padLabel (pad), "Fader1/2 Start/End", 1600);
+    syncEditFaders();
+    message ("Start: Fader 1+2", "End:   Fader 3+4", 2200);
 }
 
 void Firmware::openLoop (int pad)
@@ -1526,7 +1667,7 @@ void Firmware::openLoop (int pad)
         return fmt ("Loop %s %s", padLabel (editPad).c_str(), state.pads[(size_t) editPad].params.loop ? "On" : "Off");
     };
     p.line2 = [this] {
-        return fmt ("From %.3fs 9/7", state.pads[(size_t) editPad].params.loopStart / kNativeSampleRate);
+        return fmt ("From %.4fs 9/7", state.pads[(size_t) editPad].params.loopStart / kNativeSampleRate);
     };
     p.onDigit = [this] (int d) {
         if (d == 9 || d == 7)
@@ -1541,6 +1682,7 @@ void Firmware::openLoop (int pad)
         const int step = (int) (kNativeSampleRate / 1000.0) * dir;
         prm.loopStart = (uint32_t) std::clamp ((int) prm.loopStart + step, 0, (int) padLength (editPad) - 1);
         pushPad (editPad);
+        syncEditFaders();
     };
     p.onEnter = [this] {
         close();
@@ -1550,6 +1692,8 @@ void Firmware::openLoop (int pad)
     pushPad (pad);
     open (std::move (p));
     faders = FaderMode::Loop;
+    syncEditFaders();
+    message ("Loop point", "Fader 1+2", 1600);
     changed();
 }
 
@@ -1642,6 +1786,23 @@ void Firmware::openSpecial()
                                         message ("Input Filter", state.inputFilter ? "On" : "Off");
                                     }));
                 break;
+            case 8:
+            {
+                static const int bars[] = { 0, 1, 2, 4 };
+                int current = 1;
+                for (int i = 0; i < 4; ++i)
+                    if (bars[i] == state.countInBars)
+                        current = i;
+                open (choicePrompt (Menu::Setup, "Count-In", { "0 Off", "1 1 Bar", "2 2 Bars", "4 4 Bars" }, current,
+                                    [this] (int c) {
+                                        const int n = bars[std::clamp (c, 0, 3)];
+                                        state.countInBars = n;
+                                        postSimple (Command::Type::SetCountIn, 0.0f, n);
+                                        changed();
+                                        message ("Count-In", n == 0 ? std::string ("Off") : fmt ("%d Bar%s", n, n > 1 ? "s" : ""));
+                                    }));
+                break;
+            }
             case 7:
             {
                 const double used = state.totalSampleSeconds();
@@ -1660,6 +1821,7 @@ void Firmware::openSpecial()
 
 void Firmware::openDisk()
 {
+    stickyMenu = Menu::Disk;
     open (choicePrompt (Menu::Disk, "Disk 0-9", kDiskNames, 1, [this] (int c) { runDisk (c); }));
 }
 
@@ -1860,6 +2022,7 @@ void Firmware::sampleImported (int pad, SamplePtr sample)
 
 void Firmware::openSync()
 {
+    stickyMenu = Menu::Sync;
     open (choicePrompt (Menu::Sync, "Sync 1-4", { "1 Internal", "2 MIDI", "3 SMPTE", "4 Click" }, (int) syncMode == 3 ? 3 : (int) syncMode,
                         [this] (int c) {
                             if (c <= 1)
@@ -2047,6 +2210,7 @@ void Firmware::openSample()
     auto p = choicePrompt (Menu::Sample, fmt ("Sample -> %s", padLabel (sampleTarget).c_str()), kSampleNames, 7,
                            [this] (int c) { runSample (c + 1); });
     p.line1 = [this] { return fmt ("Sample -> %s", padLabel (sampleTarget).c_str()); };
+    stickyMenu = Menu::Sample;
     open (std::move (p));
 }
 
@@ -2220,6 +2384,8 @@ void Firmware::segmentButton (const std::string& id)
         for (size_t i = 1; i < kMetronomeTicks.size(); ++i)
             if (state.metronome && kMetronomeTicks[i] == state.metronomeTicks)
                 current = (int) i;
+        // Whatever the engine had, it now follows what the LCD shows.
+        postSimple (Command::Type::SetMetronome, state.metronome ? 1.0f : 0.0f, state.metronomeTicks);
         auto p = choicePrompt (Menu::Programming, "Metronome", kMetronomeNames, current, [this] (int c) {
             state.metronome = c > 0;
             if (c > 0)

@@ -67,7 +67,7 @@ public:
         }
     };
 
-    enum class FaderMode { Mix, TuneDecay, Multi, Truncate, Loop };
+    enum class FaderMode { Mix, TuneDecay, Multi, Truncate, Loop, Off };
 
     Firmware (Engine& engine, Host& host);
 
@@ -84,6 +84,8 @@ public:
     // --- Panel output -----------------------------------------------------------------
     std::string lcdLine (int line) const;
     bool ledOn (const std::string& id) const;
+    /** 0…1: an extra bright flash on top of a lit LED (Run/Stop at the start of each pass). */
+    float ledFlash (const std::string& id) const;
     FaderMode faderMode() const noexcept { return faders; }
 
     /** Call regularly (about 20×/s) with a millisecond clock. */
@@ -260,6 +262,23 @@ private:
     bool fadersControlDecay = false; ///< Set-up 18
     Multi multi;
     int editPad = 0;                 ///< pad being truncated / looped
+    /** Set-up, Sample, Disk and Sync stay open between functions, as on the hardware: when a
+        function ends the LCD returns to that menu's prompt until the menu button is pressed again. */
+    Menu stickyMenu = Menu::None;
+    void exitMenu();
+    void reopenMenu (Menu m);
+    std::array<float, kNumChannels> offFaders {}; ///< fader caps while no fader mode is lit
+    /** "1▮2▮3▮…": every channel with a bar as high as its fader (custom LCD characters 1–7). */
+    std::string channelBars() const;
+    std::string faderModeName() const;
+    int seenLoopStarts = 0;
+    uint32_t loopFlashAt = 0;        ///< when the current pass began (ms), 0 = none
+    /** Truncate: faders 1/2 = start coarse/fine, 3/4 = end coarse/fine. Loop: 1/2 = loop
+        point coarse/fine. Positions 0…1; a fine fader at 0.5 adds nothing. */
+    std::array<float, 4> editFaders {};
+    uint32_t fineSpan (uint32_t length) const noexcept;
+    uint32_t coarseFine (float coarse, float fine, uint32_t length) const noexcept;
+    void syncEditFaders();
     int stepCursor = 0;              ///< Step Program position (ticks)
     bool stepProgram = false;
     bool eraseMode = false;

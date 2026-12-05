@@ -63,6 +63,7 @@ struct Command
         SelectSong,     ///< index = song
         SetPlayMode,    ///< index = PlayMode
         SetMetronome,   ///< value != 0 enables the click; index = ticks per click (0 = keep)
+        SetCountIn,     ///< index = bars of count-in before recording starts (0 = none)
         SetSync,        ///< index = SyncMode; value = ticks per click (Click) or frames/s (SMPTE)
         SetSmpteStart,  ///< index = start position in SMPTE frames
         SetInputGain,   ///< value = dB (the Gain knob, before the converter)
@@ -109,6 +110,9 @@ struct EngineStatus
     std::atomic<float> externalTempo { 0.0f };
     std::atomic<int> mixChanges { 0 };   ///< increments when a song step applies a mix
     std::atomic<int> currentMix { -1 };
+    std::atomic<int> loopStarts { 0 };   ///< counts each start of a segment pass (play, loop, next segment)
+    std::atomic<int> countInBeat { 0 };   ///< 1… while counting in before recording, else 0
+    std::atomic<int> countInBeats { 0 };  ///< length of the count-in in beats
     std::array<std::atomic<uint32_t>, kNumPads> padHits {};
     std::array<std::atomic<float>, kNumChannels> channelLevel {};
     std::atomic<uint64_t> uiCommandsProcessed { 0 };
@@ -252,6 +256,8 @@ private:
     bool playing = false, recording = false, metronome = false, waitingForTrigger = false;
     bool stopAtSongLoop = false;
     int metronomeTicks = kPpqn;
+    int countInBars = 1;
+    double countInLen = 0.0, countInLeft = 0.0; ///< ticks; counting in while countInLeft > 0
     PlayMode playMode = PlayMode::Segment;
     SyncMode syncMode = SyncMode::Internal;
     double tempo = 90.0;

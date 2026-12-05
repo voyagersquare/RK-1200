@@ -20,7 +20,7 @@ public:
           ctl (c), props (p)
     {
         setUsingNativeTitleBar (true);
-        auto* panel = new PanelComponent (ctl);
+        panel = new PanelComponent (ctl);
         setContentOwned (panel, false);
         setMenuBar (this, RkLookAndFeel::kMenuBarHeight);
         setResizable (true, true);
@@ -59,7 +59,7 @@ public:
     enum Item
     {
         newProject = 1, openProject, saveProject, saveProjectAs, loadSound, exportSound, clearPad,
-        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio, mixer
+        audioSettings, quit, stepEditor, shortcuts, about, sourceInput, sourceComputer, exportAudio, mixer, mixerOnTop
     };
 
     juce::StringArray getMenuBarNames() override { return { "File", "View", "Help" }; }
@@ -91,6 +91,7 @@ public:
         else if (index == 1)
         {
             m.addItem (mixer, "Mixer (Console)    M");
+            m.addItem (mixerOnTop, "Keep Mixer on Top", true, mixerWindow == nullptr ? (props.getUserSettings() == nullptr || props.getUserSettings()->getBoolValue ("mixerOnTop", true)) : mixerWindow->keepsOnTop());
             m.addItem (stepEditor, "Step Program Editor");
         }
         else
@@ -119,6 +120,10 @@ public:
             case quit:          closeButtonPressed(); break;
             case stepEditor:    showStepEditor(); break;
             case mixer:         showMixer(); break;
+            case mixerOnTop:
+                showMixer();
+                mixerWindow->setKeepOnTop (! mixerWindow->keepsOnTop());
+                break;
             case shortcuts:     showShortcuts(); break;
             case about:         showAbout(); break;
             default: break;
@@ -160,9 +165,15 @@ private:
     void showMixer()
     {
         if (mixerWindow == nullptr)
+        {
             mixerWindow = std::make_unique<MixerWindow> (ctl, props.getUserSettings());
+            // Pads, transport and keypad keys still reach the panel while the mixer has focus.
+            mixerWindow->mixer().onKey = [this] (const juce::KeyPress& k) { return panel->keyPressed (k); };
+            mixerWindow->mixer().onKeyState = [this] (bool down) { return panel->keyStateChanged (down); };
+        }
         mixerWindow->setVisible (true);
         mixerWindow->toFront (true);
+        mixerWindow->mixer().grabKeyboardFocus();
     }
 
     void showAudioSettings()
@@ -191,7 +202,8 @@ private:
             "M   mixer (console)\n"
             "Space   run / stop     Z   record\n"
             "X   tap tempo          T   tempo\n"
-            "0-9   keypad           Enter   enter\n"
+            "0-9   keypad (number row or numeric keypad, Num Lock on or off)\n"
+            "Enter   enter          + / -   next / previous\n"
             "Left / Right   previous / next (segment, value)\n\n"
             "Drag audio files onto a pad to load them; right-click a pad for more.\n"
             "Shift-drag a knob for fine control, double-click to reset.");
@@ -216,6 +228,7 @@ private:
     juce::ApplicationProperties& props;
     std::unique_ptr<StepEditorWindow> stepWindow;
     std::unique_ptr<MixerWindow> mixerWindow;
+    PanelComponent* panel = nullptr; // owned by the window
 };
 
 class Application : public juce::JUCEApplication

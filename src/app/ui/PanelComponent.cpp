@@ -35,6 +35,18 @@ juce::String buttonForKey (const juce::KeyPress& key)
     if (code >= juce::KeyPress::numberPad0 && code <= juce::KeyPress::numberPad9)
         return "key" + juce::String (code - juce::KeyPress::numberPad0);
 
+    // The numeric keypad with Num Lock off sends navigation keys: map them back to digits
+    // (4 and 6 then arrive as ◀ ▶, which is what those keys do anyway).
+    if (code == juce::KeyPress::insertKey)     return "key0";
+    if (code == juce::KeyPress::endKey)        return "key1";
+    if (code == juce::KeyPress::downKey)       return "key2";
+    if (code == juce::KeyPress::pageDownKey)   return "key3";
+    if (code == juce::KeyPress::homeKey)       return "key7";
+    if (code == juce::KeyPress::upKey)         return "key8";
+    if (code == juce::KeyPress::pageUpKey)     return "key9";
+    if (code == juce::KeyPress::numberPadAdd || c == '+')      return "right";
+    if (code == juce::KeyPress::numberPadSubtract || c == '-') return "left";
+
     if (code == juce::KeyPress::spaceKey)      return "runStop";
     if (code == juce::KeyPress::returnKey)     return "enter";
     if (code == juce::KeyPress::leftKey)       return "left";
@@ -54,7 +66,7 @@ PanelComponent::PanelComponent (Controller& controller)
 {
     setOpaque (true);
     setWantsKeyboardFocus (true);
-    startTimerHz (30);
+    startTimerHz (60);
 }
 
 PanelComponent::~PanelComponent() = default;
@@ -189,6 +201,22 @@ void PanelComponent::paint (juce::Graphics& g)
         if (ctl.isLedOn (led.id))
             drawLayerRegion (g, layout.lit, juce::Rectangle<float> (18.0f, 18.0f).withCentre (led.centre));
 
+    // Flash: far brighter than a lit LED, a red bloom with a hot centre.
+    for (const auto& led : layout.leds)
+        if (const float f = ctl.ledFlash (led.id); f > 0.0f)
+        {
+            juce::Graphics::ScopedSaveState saved (g);
+            const auto c = toScreen (juce::Rectangle<float> (1.0f, 1.0f).withCentre (led.centre)).getCentre();
+            const float r = 46.0f * scale();
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffff2a12).withAlpha (f), c.x, c.y,
+                                                     juce::Colour (0xffff1a00).withAlpha (0.0f), c.x + r, c.y, true));
+            g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
+            const float core = 8.5f * scale();
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffffe6d8).withAlpha (f), c.x, c.y,
+                                                     juce::Colour (0xffff3a20).withAlpha (0.9f * f), c.x + core, c.y, true));
+            g.fillEllipse (juce::Rectangle<float> (core * 2.0f, core * 2.0f).withCentre (c));
+        }
+
     // File drop target highlight.
     if (dropPad >= 0)
         if (const auto* b = layout.findButton ("pad" + juce::String (dropPad + 1)))
@@ -271,7 +299,7 @@ juce::String PanelComponent::stateSignature() const
     juce::String s;
     s << ctl.lcdLine (0) << ctl.lcdLine (1) << '|';
     for (const auto& led : layout.leds)
-        s << (ctl.isLedOn (led.id) ? '1' : '0');
+        s << (ctl.isLedOn (led.id) ? '1' : '0') << juce::roundToInt (ctl.ledFlash (led.id) * 20.0f);
     for (int i = 0; i < layout.faderX.size(); ++i)
         s << '|' << juce::roundToInt (ctl.faderValue (i) * 1000.0f);
     for (const auto& k : layout.knobs)

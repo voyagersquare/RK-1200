@@ -23,8 +23,9 @@ struct ProjectState
     double tempo = 90.0;
     float masterVolume = 0.8f;
     float metronomeVolume = 0.5f;
-    bool metronome = false;
+    bool metronome = true;        ///< on at 1/4 in a new project
     int metronomeTicks = kPpqn;   ///< click spacing
+    int countInBars = 1;          ///< Set-up 23/9: count-in before recording (0 = off)
     bool dynamicButtons = false;  ///< Set-up 14
     bool inputFilter = true;      ///< anti-alias filter when sampling
     float inputGainDb = 0.0f;     ///< Gain knob

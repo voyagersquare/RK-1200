@@ -772,6 +772,7 @@ void MixerComponent::mouseExit (const juce::MouseEvent&) { setHover (nullptr); }
 
 void MixerComponent::mouseDown (const juce::MouseEvent& e)
 {
+    grabKeyboardFocus();
     const auto p = toDesign (e.position);
     const auto* c = hit (p);
 
@@ -881,6 +882,11 @@ void MixerComponent::showStripMenu (int strip)
         m.addSeparator();
     }
     m.addItem (4, "Reset whole console");
+    if (isOnTop != nullptr)
+    {
+        m.addSeparator();
+        m.addItem (5, "Keep mixer window on top", true, isOnTop());
+    }
 
     m.showMenuAsync (juce::PopupMenu::Options().withMousePosition(), [this, strip] (int result) {
         // Routing (solo, cut, the IND OUT jack) is not part of a channel's sound.
@@ -912,6 +918,10 @@ void MixerComponent::showStripMenu (int strip)
             for (int i = 0; i < kNumMixerParams; ++i)
                 setValue (i, defaults[(size_t) i]);
         }
+        else if (result == 5 && toggleOnTop != nullptr)
+        {
+            toggleOnTop();
+        }
         repaint();
     });
 }
@@ -926,6 +936,10 @@ MixerWindow::MixerWindow (Controller& controller, juce::PropertiesFile* s)
 {
     setUsingNativeTitleBar (true);
     auto* mixer = new MixerComponent (controller);
+    mixerComponent = mixer;
+    mixer->setWantsKeyboardFocus (true);
+    mixer->isOnTop = [this] { return onTop; };
+    mixer->toggleOnTop = [this] { setKeepOnTop (! onTop); };
     setContentOwned (mixer, false);
     setResizable (true, true);
 
@@ -944,6 +958,17 @@ MixerWindow::MixerWindow (Controller& controller, juce::PropertiesFile* s)
     if (settings != nullptr)
         if (auto pos = settings->getValue ("mixerWindow"); pos.isNotEmpty())
             restoreWindowStateFromString (pos);
+
+    // Above the sampler by default, so pads can be played with the mouse while mixing.
+    setKeepOnTop (settings == nullptr || settings->getBoolValue ("mixerOnTop", true));
+}
+
+void MixerWindow::setKeepOnTop (bool shouldStayOnTop)
+{
+    onTop = shouldStayOnTop;
+    setAlwaysOnTop (onTop);
+    if (settings != nullptr)
+        settings->setValue ("mixerOnTop", onTop);
 }
 
 MixerWindow::~MixerWindow()
