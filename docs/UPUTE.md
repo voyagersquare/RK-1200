@@ -336,6 +336,16 @@ otvara preglednik:
   **desnim klikom** u popisu: na mapi to dodaje tu mapu, a na praznom mjestu trenutnu mapu.
   Uklanja se istim desnim klikom ili preko FAVORITES → *Remove from favorites*. Favoriti se pamte
   i nakon zatvaranja programa.
+- datoteke se učitavaju **cijele, bez ograničenja duljine**. Sample Length (Sample 5) vrijedi
+  samo za uzorkovanje s ulaza. Dugačke datoteke preslušavaju se samo prvih 30 s, a pri učitavanju
+  se pretvara cijela datoteka;
+- **− / +** mijenjaju **brzinu uzorkovanja** po polutonovima (od −12 do +12), kao kad ploču
+  pustiš brže ili sporije. Na primjer, +5 je ×1,33, otprilike 33 → 45 okretaja. Ubrzani zvuk je
+  kraći i zauzima manje memorije;
+- **Tune pad back** (uključeno): nakon učitavanja pad se uštima za isti broj polutonova natrag
+  (npr. +5 → Tune −5), pa svira originalnom brzinom, ali s onim poznatim prljavim SP zvukom.
+  Tako se i preslušava. Raspon ugađanja padova je −8 do +7, pa je za povratak najviše +8
+  polutonova ubrzanja.
 
 Tijekom **snimanja** LCD u gornjem retku pokazuje „Rec” i položaj (takt.doba), a u donjem liniju
 napretka kroz segment. Linija je duga 4 znaka po taktu (segment od 4 takta zauzima cijeli redak),

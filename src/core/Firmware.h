@@ -107,6 +107,8 @@ public:
     void loadProject (ProjectState newState, const SequenceStore* sequences);
     void replaceSample (int pad, SamplePtr sample);
     void clearSound (int pad);
+    /** Sets a pad's tuning (semitones, clamped to the hardware's range). */
+    void setPadTune (int pad, float semitones);
 
     /** The outboard console (mixer window). */
     float mixerParam (int id) const noexcept { return id >= 0 && id < kNumMixerParams ? state.mixer[(size_t) id] : 0.0f; }
@@ -130,7 +132,7 @@ public:
     void setMidiSettings (int channel, int baseNote);
     /** Plays a sound through the engine's preview voice (nullptr stops). The firmware keeps
         it alive until the engine no longer needs it. */
-    void previewSample (SamplePtr sample);
+    void previewSample (SamplePtr sample, float tuneSemitones = 0.0f);
 
     /** 0 = audio interface input, 1 = computer audio. Returns false if unavailable. */
     bool setInputSource (int source);

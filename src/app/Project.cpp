@@ -383,6 +383,14 @@ juce::Result load (const juce::File& file, LoadedFile& out)
     return juce::Result::ok();
 }
 
+double audioFileSeconds (const juce::File& file)
+{
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    return reader != nullptr && reader->sampleRate > 0.0 ? (double) reader->lengthInSamples / reader->sampleRate : 0.0;
+}
+
 SamplePtr importAudioFile (const juce::File& file, const SamplingOptions& options, juce::String& error)
 {
     juce::AudioFormatManager formats;
@@ -398,7 +406,7 @@ SamplePtr importAudioFile (const juce::File& file, const SamplingOptions& option
     const double rate = reader->sampleRate;
     auto frames = (int64_t) reader->lengthInSamples;
     if (options.maxSeconds > 0.0)
-        frames = std::min<int64_t> (frames, (int64_t) std::ceil ((options.maxSeconds + 0.05) * rate));
+        frames = std::min<int64_t> (frames, (int64_t) std::ceil ((options.maxSeconds + 0.05) * rate * std::max (0.125, options.speed)));
     if (frames <= 0 || rate <= 0.0)
     {
         error = file.getFileName() + " contains no audio.";

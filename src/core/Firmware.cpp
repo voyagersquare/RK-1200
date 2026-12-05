@@ -157,7 +157,7 @@ void Firmware::replaceSample (int pad, SamplePtr sample)
     changed();
 }
 
-void Firmware::previewSample (SamplePtr sample)
+void Firmware::previewSample (SamplePtr sample, float tuneSemitones)
 {
     if (previewing != nullptr)
         retired.emplace_back (0, previewing);
@@ -165,10 +165,20 @@ void Firmware::previewSample (SamplePtr sample)
     Command c;
     c.type = Command::Type::PreviewSample;
     c.sample = previewing.get();
+    c.value = tuneSemitones;
     post (c);
     for (auto& r : retired)
         if (r.first == 0)
             r.first = eng.uiCommandsPosted();
+}
+
+void Firmware::setPadTune (int pad, float semitones)
+{
+    if (pad < 0 || pad >= kNumPads)
+        return;
+    state.pads[(size_t) pad].params.tune = std::clamp (semitones, kMinTune, kMaxTune);
+    pushPad (pad);
+    changed();
 }
 
 void Firmware::clearSound (int pad)

@@ -279,6 +279,23 @@ void testRecordingQuantises()
     }
 }
 
+void testSamplingSpeed()
+{
+    // A 2 s sine sampled at double speed: half as long, an octave up.
+    const auto src = sine (440.0, 48000.0, 2.0, 0.5f);
+    rk::SamplingOptions o;
+    o.maxSeconds = 0.0;
+    o.speed = 2.0;
+    const auto s = rk::sampleFromAudio (src.data(), src.size(), 48000.0, o, "fast");
+    std::printf ("  x2: %.3f s\n", s->seconds());
+    CHECK (std::fabs (s->seconds() - 1.0) < 0.01);
+    o.speed = std::pow (2.0, -5.0 / 12.0);
+    const auto slow = rk::sampleFromAudio (src.data(), src.size(), 48000.0, o, "slow");
+    CHECK (std::fabs (slow->seconds() - 2.0 / o.speed) < 0.01);
+    // Unlimited: longer than the 2.5 s of the live sampler.
+    CHECK (slow->seconds() > 2.5);
+}
+
 void testCountIn()
 {
     // 120 BPM, 4/4, one bar of count-in: the sequence (a hit on beat 1) starts after 2 s.
@@ -1107,6 +1124,7 @@ int main()
         { "sequencer timing", testSequencerTiming },
         { "recording quantises", testRecordingQuantises },
         { "count-in", testCountIn },
+        { "sampling speed", testSamplingSpeed },
         { "song mode", testSongMode },
         { "subsong and trigger", testSubsongAndTrigger },
         { "note repeat and erase", testNoteRepeatAndErase },

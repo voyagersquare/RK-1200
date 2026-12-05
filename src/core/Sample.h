@@ -39,6 +39,11 @@ struct SamplingOptions
 
     /** Longest sound kept, in seconds (<= 0 means unlimited). */
     double maxSeconds = kMaxSampleSeconds;
+
+    /** Playback speed of the source while it is sampled, like a record played faster or
+        slower: 2 = twice as fast (an octave up, half as long). The classic trick is to sample
+        sped up to fit more into memory and tune the pad back down, which adds the grit. */
+    double speed = 1.0;
 };
 
 /** Converts a mono float recording (nominal range ±1) at sourceRate into 12-bit data. */

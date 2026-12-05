@@ -110,6 +110,9 @@ SamplePtr sampleFromAudio (const float* mono, size_t numFrames, double sourceRat
     if (mono == nullptr || numFrames == 0 || sourceRate <= 0.0)
         return data;
 
+    // Faster playback = the same frames at a higher rate.
+    sourceRate *= std::clamp (options.speed, 0.125, 8.0);
+
     // Only convert as much source material as will be kept.
     if (options.maxSeconds > 0.0)
         numFrames = std::min (numFrames, (size_t) std::ceil (options.maxSeconds * sourceRate) + 64);

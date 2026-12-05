@@ -74,7 +74,7 @@ SamplingOptions Controller::samplingOptions() const
     o.inputFilter = st.inputFilter;
     o.inputGainDb = st.inputGainDb;
     o.normalise = false;
-    o.maxSeconds = st.sampleSeconds;
+    o.maxSeconds = 0.0; // files are imported whole (Sample Length applies to live sampling)
     return o;
 }
 
