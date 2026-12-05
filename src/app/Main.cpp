@@ -202,7 +202,8 @@ private:
             "M   mixer (console)\n"
             "Space   run / stop     Z   record\n"
             "X   tap tempo          T   tempo\n"
-            "0-9   keypad           Enter   enter\n"
+            "0-9   keypad (number row or numeric keypad, Num Lock on or off)\n"
+            "Enter   enter          + / -   next / previous\n"
             "Left / Right   previous / next (segment, value)\n\n"
             "Drag audio files onto a pad to load them; right-click a pad for more.\n"
             "Shift-drag a knob for fine control, double-click to reset.");

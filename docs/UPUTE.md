@@ -131,7 +131,8 @@ Postavke miksera spremaju se s projektom (**Save Project**) i ulaze u izvoz pjes
 | Tipka | Funkcija |
 |---|---|
 | `A S D F G H J K` | padovi 1–8 |
-| `0–9`, `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `0–9` (gornji red ili numerički dio), `Enter`, `←` `→` | brojčana tipkovnica panela |
+| `+` / `−` na numeričkom dijelu | ▶ / ◀ |
 | `Space` | Run/Stop |
 | `Z` | Record |
 | `X` | Tap/Repeat |

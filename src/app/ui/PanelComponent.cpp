@@ -35,6 +35,18 @@ juce::String buttonForKey (const juce::KeyPress& key)
     if (code >= juce::KeyPress::numberPad0 && code <= juce::KeyPress::numberPad9)
         return "key" + juce::String (code - juce::KeyPress::numberPad0);
 
+    // The numeric keypad with Num Lock off sends navigation keys: map them back to digits
+    // (4 and 6 then arrive as ◀ ▶, which is what those keys do anyway).
+    if (code == juce::KeyPress::insertKey)     return "key0";
+    if (code == juce::KeyPress::endKey)        return "key1";
+    if (code == juce::KeyPress::downKey)       return "key2";
+    if (code == juce::KeyPress::pageDownKey)   return "key3";
+    if (code == juce::KeyPress::homeKey)       return "key7";
+    if (code == juce::KeyPress::upKey)         return "key8";
+    if (code == juce::KeyPress::pageUpKey)     return "key9";
+    if (code == juce::KeyPress::numberPadAdd || c == '+')      return "right";
+    if (code == juce::KeyPress::numberPadSubtract || c == '-') return "left";
+
     if (code == juce::KeyPress::spaceKey)      return "runStop";
     if (code == juce::KeyPress::returnKey)     return "enter";
     if (code == juce::KeyPress::leftKey)       return "left";
